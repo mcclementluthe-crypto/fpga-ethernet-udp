@@ -1,0 +1,549 @@
+<#: ttcl/variables.ttcl :>
+<: if {!$dac_ncoRts || !$dac0_on} { :>
+<: ttcl_return :>
+<: } :>
+<: set EntityName [ttcl_string_concat $CompName "_nco_fsm_t0"] :>
+<: setFileName $EntityName :>
+<: setFileExtension ".v" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : NCO Update FSM for Tile 0
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ps/1ps
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: EntityName :> #(
+  parameter MULTITILE_SYNC = 0 )
+(
+  input              clk,
+  input              reset,
+  input              enable,
+  input              sysref_int_reenable,
+  input              sysref_int_gating,
+  // Signals to/from arbiter
+  output reg         nco_drp_arb_req,
+  input              nco_drp_arb_gnt,
+  output reg [15:0]  nco_drp_din,
+  input      [15:0]  arb_drp_dout,
+  output reg [11:0]  nco_drp_daddr,
+  output             nco_drp_dwe,
+  output             nco_drp_den,
+  input              nco_drp_drdy,
+  // Signals from user
+  input      [47:0]  conv0_nco_freq,
+  input      [17:0]  conv0_nco_phase,
+  input              conv0_nco_phase_rst,
+  input       [5:0]  conv0_nco_update_en,
+<: if {$freq_hopping} { :>
+  input       [2:0]  conv0_nco_update_select,
+<: } :>
+  input      [47:0]  conv1_nco_freq,
+  input      [17:0]  conv1_nco_phase,
+  input              conv1_nco_phase_rst,
+  input       [5:0]  conv1_nco_update_en,
+<: if {$freq_hopping} { :>
+  input       [2:0]  conv1_nco_update_select,
+<: } :>
+  input      [47:0]  conv2_nco_freq,
+  input      [17:0]  conv2_nco_phase,
+  input              conv2_nco_phase_rst,
+  input       [5:0]  conv2_nco_update_en,
+<: if {$freq_hopping} { :>
+  input       [2:0]  conv2_nco_update_select,
+<: } :>
+  input      [47:0]  conv3_nco_freq,
+  input      [17:0]  conv3_nco_phase,
+  input              conv3_nco_phase_rst,
+  input       [5:0]  conv3_nco_update_en,
+<: if {$freq_hopping} { :>
+  input       [2:0]  conv3_nco_update_select,
+<: } :>
+  input              nco_update_req,
+  output reg  [1:0]  nco_update_busy
+);
+
+  reg    [4:0]  index;
+  wire  [15:0]  nco_drp_din_i;
+  wire  [11:0]  nco_drp_daddr_i;
+  wire [399:0]  drp_data_vec;
+<: if {$freq_hopping} { :>
+  reg   [55:0]  drp_addr_vec0;
+  reg   [55:0]  drp_addr_vec1;
+  reg   [55:0]  drp_addr_vec2;
+  reg   [55:0]  drp_addr_vec3;
+<: } else { :>
+  wire  [55:0]  drp_addr_vec;
+<: } :>
+  wire  [27:0]  nco_update_en_vec;
+  wire          update_dyn;
+  wire          sysref_int;
+  reg           init_run;
+  wire  [29:0]  sysref_reg = 30'h<=: [set_sysref_dist_ctrl $dac_start $dac_tiles $dac_start $is_rf4p] :>;
+<: if {$freq_hopping} { :>
+  
+  reg    [7:0]  conv0_nco_phase_rst_i;
+  reg    [7:0]  conv1_nco_phase_rst_i;
+  reg    [7:0]  conv2_nco_phase_rst_i;
+  reg    [7:0]  conv3_nco_phase_rst_i;
+<: } :>
+
+  reg   [3:0]  nco_fsm;
+  // States for the nco fsm
+  localparam idle             = 3'd0;
+  localparam wait_enable      = 3'd1;
+  localparam wait_gnt         = 3'd2;
+  localparam wait_rdy         = 3'd3;
+  localparam next_cmd         = 3'd4;
+  localparam wait_reenable    = 3'd5;
+
+  assign update_dyn = (MULTITILE_SYNC == 0) ? 1'b1 : 1'b0;
+
+  assign nco_update_en_vec = {1'b0, sysref_int_gating, update_dyn, conv3_nco_update_en, conv2_nco_update_en, conv1_nco_update_en, conv0_nco_update_en, sysref_int_gating};
+<: if {$freq_hopping} { :>
+
+  assign drp_data_vec = {15'h0000, 1'b1, 8'h00, conv3_nco_phase_rst_i, 14'h0000, conv3_nco_phase[17:16], conv3_nco_phase[15:0], conv3_nco_freq[47:32], conv3_nco_freq[31:16], conv3_nco_freq[15:0],
+                                         8'h00, conv2_nco_phase_rst_i, 14'h0000, conv2_nco_phase[17:16], conv2_nco_phase[15:0], conv2_nco_freq[47:32], conv2_nco_freq[31:16], conv2_nco_freq[15:0],
+                                         8'h00, conv1_nco_phase_rst_i, 14'h0000, conv1_nco_phase[17:16], conv1_nco_phase[15:0], conv1_nco_freq[47:32], conv1_nco_freq[31:16], conv1_nco_freq[15:0],
+                                         8'h00, conv0_nco_phase_rst_i, 14'h0000, conv0_nco_phase[17:16], conv0_nco_phase[15:0], conv0_nco_freq[47:32], conv0_nco_freq[31:16], conv0_nco_freq[15:0]};
+
+  // Select between the addresses for the 8 NCOs
+  always @(posedge clk)
+  begin
+    case(conv0_nco_update_select)
+      3'b001 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hEB, 8'hEC, 8'hD6, 8'hD7, 8'hD8};
+      3'b010 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hED, 8'hEE, 8'hD9, 8'hDA, 8'hDB};
+      3'b011 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hEF, 8'hF0, 8'hDC, 8'hDD, 8'hDE};
+      3'b100 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hF1, 8'hF2, 8'hDF, 8'hE0, 8'hE1};
+      3'b101 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hF3, 8'hF4, 8'hE2, 8'hE3, 8'hE4};
+      3'b110 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hF5, 8'hF6, 8'hE5, 8'hE6, 8'hE7};
+      3'b111 : drp_addr_vec0 <= {8'h2E, 8'h24, 8'hF7, 8'hF8, 8'hE8, 8'hE9, 8'hEA};
+      default : drp_addr_vec0 <= {8'h2E, 8'h24, 8'h28, 8'h29, 8'h25, 8'h26, 8'h27};
+    endcase
+  end
+  
+  always @(posedge clk)
+  begin
+    if (conv0_nco_phase_rst == 1'b1) begin
+      case(conv0_nco_update_select)
+        3'b001 : conv0_nco_phase_rst_i <= 8'h2;
+        3'b010 : conv0_nco_phase_rst_i <= 8'h4;
+        3'b011 : conv0_nco_phase_rst_i <= 8'h8;
+        3'b100 : conv0_nco_phase_rst_i <= 8'h10;
+        3'b101 : conv0_nco_phase_rst_i <= 8'h20;
+        3'b110 : conv0_nco_phase_rst_i <= 8'h40;
+        3'b111 : conv0_nco_phase_rst_i <= 8'h80;
+        default : conv0_nco_phase_rst_i <= 8'h1;
+      endcase
+    end
+    else begin
+      conv0_nco_phase_rst_i <= 8'h0;
+    end
+  end
+  
+  always @(posedge clk)
+  begin
+    case(conv1_nco_update_select)
+      3'b001 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hEB, 8'hEC, 8'hD6, 8'hD7, 8'hD8};
+      3'b010 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hED, 8'hEE, 8'hD9, 8'hDA, 8'hDB};
+      3'b011 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hEF, 8'hF0, 8'hDC, 8'hDD, 8'hDE};
+      3'b100 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hF1, 8'hF2, 8'hDF, 8'hE0, 8'hE1};
+      3'b101 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hF3, 8'hF4, 8'hE2, 8'hE3, 8'hE4};
+      3'b110 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hF5, 8'hF6, 8'hE5, 8'hE6, 8'hE7};
+      3'b111 : drp_addr_vec1 <= {8'h2E, 8'h24, 8'hF7, 8'hF8, 8'hE8, 8'hE9, 8'hEA};
+      default : drp_addr_vec1 <= {8'h2E, 8'h24, 8'h28, 8'h29, 8'h25, 8'h26, 8'h27};
+    endcase
+  end
+  
+  always @(posedge clk)
+  begin
+    if (conv1_nco_phase_rst == 1'b1) begin
+      case(conv1_nco_update_select)
+        3'b001 : conv1_nco_phase_rst_i <= 8'h2;
+        3'b010 : conv1_nco_phase_rst_i <= 8'h4;
+        3'b011 : conv1_nco_phase_rst_i <= 8'h8;
+        3'b100 : conv1_nco_phase_rst_i <= 8'h10;
+        3'b101 : conv1_nco_phase_rst_i <= 8'h20;
+        3'b110 : conv1_nco_phase_rst_i <= 8'h40;
+        3'b111 : conv1_nco_phase_rst_i <= 8'h80;
+        default : conv1_nco_phase_rst_i <= 8'h1;
+      endcase
+    end
+    else begin
+      conv1_nco_phase_rst_i <= 8'h0;
+    end
+  end
+  
+  always @(posedge clk)
+  begin
+    case(conv2_nco_update_select)
+      3'b001 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hEB, 8'hEC, 8'hD6, 8'hD7, 8'hD8};
+      3'b010 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hED, 8'hEE, 8'hD9, 8'hDA, 8'hDB};
+      3'b011 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hEF, 8'hF0, 8'hDC, 8'hDD, 8'hDE};
+      3'b100 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hF1, 8'hF2, 8'hDF, 8'hE0, 8'hE1};
+      3'b101 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hF3, 8'hF4, 8'hE2, 8'hE3, 8'hE4};
+      3'b110 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hF5, 8'hF6, 8'hE5, 8'hE6, 8'hE7};
+      3'b111 : drp_addr_vec2 <= {8'h2E, 8'h24, 8'hF7, 8'hF8, 8'hE8, 8'hE9, 8'hEA};
+      default : drp_addr_vec2 <= {8'h2E, 8'h24, 8'h28, 8'h29, 8'h25, 8'h26, 8'h27};
+    endcase
+  end
+  
+  always @(posedge clk)
+  begin
+    if (conv2_nco_phase_rst == 1'b1) begin
+      case(conv2_nco_update_select)
+        3'b001 : conv2_nco_phase_rst_i <= 8'h2;
+        3'b010 : conv2_nco_phase_rst_i <= 8'h4;
+        3'b011 : conv2_nco_phase_rst_i <= 8'h8;
+        3'b100 : conv2_nco_phase_rst_i <= 8'h10;
+        3'b101 : conv2_nco_phase_rst_i <= 8'h20;
+        3'b110 : conv2_nco_phase_rst_i <= 8'h40;
+        3'b111 : conv2_nco_phase_rst_i <= 8'h80;
+        default : conv2_nco_phase_rst_i <= 8'h1;
+      endcase
+    end
+    else begin
+      conv2_nco_phase_rst_i <= 8'h0;
+    end
+  end
+  
+  always @(posedge clk)
+  begin
+    case(conv3_nco_update_select)
+      3'b001 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hEB, 8'hEC, 8'hD6, 8'hD7, 8'hD8};
+      3'b010 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hED, 8'hEE, 8'hD9, 8'hDA, 8'hDB};
+      3'b011 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hEF, 8'hF0, 8'hDC, 8'hDD, 8'hDE};
+      3'b100 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hF1, 8'hF2, 8'hDF, 8'hE0, 8'hE1};
+      3'b101 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hF3, 8'hF4, 8'hE2, 8'hE3, 8'hE4};
+      3'b110 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hF5, 8'hF6, 8'hE5, 8'hE6, 8'hE7};
+      3'b111 : drp_addr_vec3 <= {8'h2E, 8'h24, 8'hF7, 8'hF8, 8'hE8, 8'hE9, 8'hEA};
+      default : drp_addr_vec3 <= {8'h2E, 8'h24, 8'h28, 8'h29, 8'h25, 8'h26, 8'h27};
+    endcase
+  end
+  
+  always @(posedge clk)
+  begin
+    if (conv3_nco_phase_rst == 1'b1) begin
+      case(conv3_nco_update_select)
+        3'b001 : conv3_nco_phase_rst_i <= 8'h2;
+        3'b010 : conv3_nco_phase_rst_i <= 8'h4;
+        3'b011 : conv3_nco_phase_rst_i <= 8'h8;
+        3'b100 : conv3_nco_phase_rst_i <= 8'h10;
+        3'b101 : conv3_nco_phase_rst_i <= 8'h20;
+        3'b110 : conv3_nco_phase_rst_i <= 8'h40;
+        3'b111 : conv3_nco_phase_rst_i <= 8'h80;
+        default : conv3_nco_phase_rst_i <= 8'h1;
+      endcase
+    end
+    else begin
+      conv3_nco_phase_rst_i <= 8'h0;
+    end
+  end
+<: } else { :>
+
+  assign drp_data_vec = {15'h0000, 1'b1, 15'h0000, conv3_nco_phase_rst, 14'h0000, conv3_nco_phase[17:16], conv3_nco_phase[15:0], conv3_nco_freq[47:32], conv3_nco_freq[31:16], conv3_nco_freq[15:0],
+                                         15'h0000, conv2_nco_phase_rst, 14'h0000, conv2_nco_phase[17:16], conv2_nco_phase[15:0], conv2_nco_freq[47:32], conv2_nco_freq[31:16], conv2_nco_freq[15:0],
+                                         15'h0000, conv1_nco_phase_rst, 14'h0000, conv1_nco_phase[17:16], conv1_nco_phase[15:0], conv1_nco_freq[47:32], conv1_nco_freq[31:16], conv1_nco_freq[15:0],
+                                         15'h0000, conv0_nco_phase_rst, 14'h0000, conv0_nco_phase[17:16], conv0_nco_phase[15:0], conv0_nco_freq[47:32], conv0_nco_freq[31:16], conv0_nco_freq[15:0]};
+
+  assign drp_addr_vec = {8'h2E, 8'h24, 8'h28, 8'h29, 8'h25, 8'h26, 8'h27};
+<: } :>
+
+  always @(posedge clk)
+  begin
+    if (reset == 1'b1) begin
+      nco_fsm         <= idle;
+      nco_drp_arb_req <= 1'b0;
+      nco_update_busy <= 2'b00;
+      index           <= 5'd0;
+      init_run        <= 1'b1;
+    end
+    else begin
+      case(nco_fsm)
+        idle: begin
+          init_run  <= 1'b1;
+          if (nco_update_req == 1'b1 && nco_update_en_vec != 28'd0) begin
+            // rule out any slices that don't need to be updated
+            if (nco_update_en_vec[0] != 1'b0) begin
+              index <= 5'd0;
+            end
+            else if (nco_update_en_vec[6:1] != 1'b0) begin
+              index <= 5'd1;
+            end
+            else if (nco_update_en_vec[12:7] != 1'b0) begin
+              index <= 5'd7;
+            end
+            else if (nco_update_en_vec[18:13] != 1'b0) begin
+              index <= 5'd13;
+            end
+            else if (nco_update_en_vec[24:19] != 1'b0) begin
+              index <= 5'd19;
+            end
+            else begin
+              index <= 5'd0;
+            end
+            if (enable ==  1'b1) begin
+              // Request access to the drp
+              nco_drp_arb_req    <= 1'b1;
+              nco_update_busy[0] <= 1'b1;
+              if (sysref_int_gating == 1'b1) begin
+                nco_fsm          <= wait_gnt;
+                nco_update_busy[1] <= 1'b1;
+              end
+              else begin
+                nco_fsm <= wait_gnt;
+              end
+            end
+            else begin
+              // Remember that the user has requested an update
+              // once enable has gone high
+              nco_fsm <= wait_enable;
+            end
+          end
+          else begin
+            nco_fsm <= idle;
+          end
+        end
+
+        wait_enable: begin
+          if (enable ==  1'b1) begin
+            // Request access to the drp
+            nco_drp_arb_req    <= 1'b1;
+            nco_update_busy[0] <= 1'b1;
+            if (sysref_int_gating == 1'b1) begin
+              nco_fsm            <= wait_gnt;
+              nco_update_busy[1] <= 1'b1;
+            end
+            else begin
+              nco_fsm  <= wait_gnt;
+            end
+          end
+          else begin
+            nco_fsm <= wait_enable;
+          end
+        end
+
+        wait_gnt: begin
+          if (nco_update_en_vec[index] == 1'b1) begin
+            if (nco_drp_arb_gnt == 1'b1) begin
+              nco_fsm <= wait_rdy;
+              index   <= index + 1;
+            end
+          end
+          else begin
+            index     <= index + 1;
+            nco_fsm   <= next_cmd;
+            init_run  <= 1'b1;
+          end
+        end
+
+        wait_rdy: begin
+          if (nco_drp_drdy == 1'b1) begin
+            // The write should be complete here so
+            // we can move on to the next cmd
+            init_run <= 0;
+            if (index == 27) begin
+              nco_fsm <= idle;
+              nco_update_busy[1] <= 1'b0;
+              nco_drp_arb_req    <= 1'b0;
+            end
+            else begin
+              nco_fsm <= next_cmd;
+            end
+          end
+          else begin
+            nco_fsm  <= wait_rdy;
+          end
+        end
+
+        next_cmd: begin
+          if (index < 7) begin
+            nco_fsm <= wait_gnt;
+          end
+          else if (index < 13) begin
+            // Check to see if there is anything to write here
+            if (nco_update_en_vec[12:7] != 1'b0) begin
+              nco_fsm <= wait_gnt;
+            end
+            else begin
+              // Going on next slice
+              index   <= 5'd13;
+              nco_fsm <= next_cmd;
+              init_run  <= 1'b1;
+            end
+          end
+          else if (index < 19) begin
+            // Check to see if there is anything to write here
+            if (nco_update_en_vec[18:13] != 1'b0) begin
+              nco_fsm <= wait_gnt;
+            end
+            else begin
+               index   <= 5'd19;
+               nco_fsm <= next_cmd;
+               init_run  <= 1'b1;
+            end
+          end
+          else if (index < 25) begin
+            // Check to see if there is anything to write here
+            if (nco_update_en_vec[24:19] != 1'b0) begin
+              nco_fsm <= wait_gnt;
+            end
+            else begin
+               index    <= 5'd25;
+               nco_fsm  <= next_cmd;
+               init_run <= 1'b1;
+            end
+          end
+          else if (index == 25 && nco_update_en_vec[25] != 1'b0) begin
+            // This is the final write required for updating registers
+            nco_fsm <= wait_gnt;
+          end
+          else begin
+            if (sysref_int_gating == 1'b1) begin
+              // In this case we need to wait for action from the user
+              index    <= 5'd26;
+              init_run <= 1'b1;
+              nco_update_busy[0] <= 1'b0;
+              nco_fsm  <= wait_reenable;
+            end
+            else begin
+              // All the update_en bits have been scanned so NCO update
+              // is complete
+              nco_fsm <= idle;
+              nco_update_busy[0] <= 1'b0;
+              nco_drp_arb_req    <= 1'b0;
+            end
+          end
+        end
+
+        wait_reenable: begin
+          if (sysref_int_reenable == 1'b1) begin
+            nco_fsm <= wait_gnt;
+          end
+          else begin
+            nco_fsm  <= wait_reenable;
+          end
+        end
+
+        default: begin
+          nco_fsm         <= idle;
+          nco_drp_arb_req <= 1'b0;
+          nco_update_busy <= 2'b00;
+          index           <= 5'd0;
+          init_run        <= 1'b1;
+        end
+      endcase
+    end
+  end
+
+  assign nco_drp_dwe  = (((nco_fsm == wait_gnt && nco_drp_arb_gnt == 1'b1 && init_run == 1'b1) || nco_drp_drdy == 1'b1) && nco_update_en_vec[index] == 1'b1) ? 1'b1 : 1'b0;
+  assign nco_drp_den  = (((nco_fsm == wait_gnt && nco_drp_arb_gnt == 1'b1 && init_run == 1'b1) || nco_drp_drdy == 1'b1) && nco_update_en_vec[index] == 1'b1) ? 1'b1 : 1'b0;
+
+<: if {$is_rf4p == 0} { :>
+  assign nco_drp_din_i  = (index == 5'd0) ? {2'b00, sysref_reg[13:0]}:
+<: } else { :>
+  assign nco_drp_din_i  = (index == 5'd0) ? {sysref_reg[15:14], 2'b00, sysref_reg[11:0]}:
+<: } :>
+                          (index == 5'd1) ? drp_data_vec[15:0]:
+                          (index == 5'd2) ? drp_data_vec[31:16]:
+                          (index == 5'd3) ? drp_data_vec[47:32]:
+                          (index == 5'd4) ? drp_data_vec[63:48]:
+                          (index == 5'd5) ? drp_data_vec[79:64]:
+                          (index == 5'd6) ? drp_data_vec[95:80]:
+                          (index == 5'd7) ? drp_data_vec[111:96]:
+                          (index == 5'd8) ? drp_data_vec[127:112]:
+                          (index == 5'd9) ? drp_data_vec[143:128]:
+                          (index == 5'd10) ? drp_data_vec[159:144]:
+                          (index == 5'd11) ? drp_data_vec[175:160]:
+                          (index == 5'd12) ? drp_data_vec[191:176]:
+                          (index == 5'd13) ? drp_data_vec[207:192]:
+                          (index == 5'd14) ? drp_data_vec[223:208]:
+                          (index == 5'd15) ? drp_data_vec[239:224]:
+                          (index == 5'd16) ? drp_data_vec[255:240]:
+                          (index == 5'd17) ? drp_data_vec[271:256]:
+                          (index == 5'd18) ? drp_data_vec[287:272]:
+                          (index == 5'd19) ? drp_data_vec[303:288]:
+                          (index == 5'd20) ? drp_data_vec[319:304]:
+                          (index == 5'd21) ? drp_data_vec[335:320]:
+                          (index == 5'd22) ? drp_data_vec[351:336]:
+                          (index == 5'd23) ? drp_data_vec[367:352]:
+                          (index == 5'd24) ? drp_data_vec[383:368]:
+                          (index == 5'd25) ? drp_data_vec[399:384]:
+<: if {$is_rf4p == 0} { :>
+                          (index == 5'd26) ? {2'b11, sysref_reg[13:0]}:
+<: } else { :>
+                          (index == 5'd26) ? {sysref_reg[15:14], 2'b11, sysref_reg[11:0]}:
+<: } :>
+                          16'h0000;
+<: if {$freq_hopping} { :>
+
+    assign nco_drp_daddr_i = (index == 5'd0) ?  {12'h728}:
+                             (index == 5'd1) ?  {4'h0, drp_addr_vec0[7:0]}:
+                             (index == 5'd2) ?  {4'h0, drp_addr_vec0[15:8]}:
+                             (index == 5'd3) ?  {4'h0, drp_addr_vec0[23:16]}:
+                             (index == 5'd4) ?  {4'h0, drp_addr_vec0[31:24]}:
+                             (index == 5'd5) ?  {4'h0, drp_addr_vec0[39:32]}:
+                             (index == 5'd6) ?  {4'h0, drp_addr_vec0[47:40]}:
+                             (index == 5'd7) ?  {4'h1, drp_addr_vec1[7:0]}:
+                             (index == 5'd8) ?  {4'h1, drp_addr_vec1[15:8]}:
+                             (index == 5'd9) ?  {4'h1, drp_addr_vec1[23:16]}:
+                             (index == 5'd10) ?  {4'h1, drp_addr_vec1[31:24]}:
+                             (index == 5'd11) ? {4'h1, drp_addr_vec1[39:32]}:
+                             (index == 5'd12) ? {4'h1, drp_addr_vec1[47:40]}:
+                             (index == 5'd13) ? {4'h2, drp_addr_vec2[7:0]}:
+                             (index == 5'd14) ? {4'h2, drp_addr_vec2[15:8]}:
+                             (index == 5'd15) ? {4'h2, drp_addr_vec2[23:16]}:
+                             (index == 5'd16) ? {4'h2, drp_addr_vec2[31:24]}:
+                             (index == 5'd17) ? {4'h2, drp_addr_vec2[39:32]}:
+                             (index == 5'd18) ? {4'h2, drp_addr_vec2[47:40]}:
+                             (index == 5'd19) ? {4'h3, drp_addr_vec3[7:0]}:
+                             (index == 5'd20) ? {4'h3, drp_addr_vec3[15:8]}:
+                             (index == 5'd21) ? {4'h3, drp_addr_vec3[23:16]}:
+                             (index == 5'd22) ? {4'h3, drp_addr_vec3[31:24]}:
+                             (index == 5'd23) ? {4'h3, drp_addr_vec3[39:32]}:
+                             (index == 5'd24) ? {4'h3, drp_addr_vec3[47:40]}:
+                             (index == 5'd25) ? {4'h7, drp_addr_vec0[55:48]}:
+                             (index == 5'd26) ? {12'h728}:
+                             12'h000;
+<: } else { :>
+
+    assign nco_drp_daddr_i = (index == 5'd0) ?  {12'h728}:
+                             (index == 5'd1) ?  {4'h0, drp_addr_vec[7:0]}:
+                             (index == 5'd2) ?  {4'h0, drp_addr_vec[15:8]}:
+                             (index == 5'd3) ?  {4'h0, drp_addr_vec[23:16]}:
+                             (index == 5'd4) ?  {4'h0, drp_addr_vec[31:24]}:
+                             (index == 5'd5) ?  {4'h0, drp_addr_vec[39:32]}:
+                             (index == 5'd6) ?  {4'h0, drp_addr_vec[47:40]}:
+                             (index == 5'd7) ?  {4'h1, drp_addr_vec[7:0]}:
+                             (index == 5'd8) ?  {4'h1, drp_addr_vec[15:8]}:
+                             (index == 5'd9) ?  {4'h1, drp_addr_vec[23:16]}:
+                             (index == 5'd10)?  {4'h1, drp_addr_vec[31:24]}:
+                             (index == 5'd11) ? {4'h1, drp_addr_vec[39:32]}:
+                             (index == 5'd12) ? {4'h1, drp_addr_vec[47:40]}:
+                             (index == 5'd13) ? {4'h2, drp_addr_vec[7:0]}:
+                             (index == 5'd14) ? {4'h2, drp_addr_vec[15:8]}:
+                             (index == 5'd15) ? {4'h2, drp_addr_vec[23:16]}:
+                             (index == 5'd16) ? {4'h2, drp_addr_vec[31:24]}:
+                             (index == 5'd17) ? {4'h2, drp_addr_vec[39:32]}:
+                             (index == 5'd18) ? {4'h2, drp_addr_vec[47:40]}:
+                             (index == 5'd19) ? {4'h3, drp_addr_vec[7:0]}:
+                             (index == 5'd20) ? {4'h3, drp_addr_vec[15:8]}:
+                             (index == 5'd21) ? {4'h3, drp_addr_vec[23:16]}:
+                             (index == 5'd22) ? {4'h3, drp_addr_vec[31:24]}:
+                             (index == 5'd23) ? {4'h3, drp_addr_vec[39:32]}:
+                             (index == 5'd24) ? {4'h3, drp_addr_vec[47:40]}:
+                             (index == 5'd25) ? {4'h7, drp_addr_vec[55:48]}:
+                             (index == 5'd26) ? {12'h728}:
+                             12'h000;
+<: } :>
+
+  always @(posedge clk)
+  begin
+    nco_drp_din   <= nco_drp_din_i;
+    nco_drp_daddr <= nco_drp_daddr_i;
+  end
+
+endmodule

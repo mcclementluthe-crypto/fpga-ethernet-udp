@@ -1,0 +1,106 @@
+<#: ttcl/variables.ttcl :>
+<: if {!$adc_rts || (!$adc0_on && !$adc1_on && !$adc2_on && !$adc3_on)} { :>
+<: ttcl_return :>
+<: } :>
+<: set EntityName [ttcl_string_concat $CompName "_rts_fsm_adc"] :>
+<: setFileName $EntityName :>
+<: setFileExtension ".sv" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : Real-time signal Update FSM
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ps/1ps
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: EntityName :> (
+  input              clk,
+  input              reset,
+  input              enable,
+  // Real-time signal inputs
+  input       [3:0]  clear_or,
+  output             clear_or_busy,
+  // Signals to/from the main state machine
+  output reg         drp_req,
+  output reg [11:0]  drp_addr,
+  output     [15:0]  drp_data,
+  output     [15:0]  drp_mask,
+  input              drp_busy
+);
+
+  reg    [1:0]  slice_index;
+  reg    [3:0]  slice_enable;
+
+  reg   [1:0]  cor_update_fsm;
+  // States for the clear over range fsm
+  localparam idle                   = 2'd0;
+  localparam setup_drp_access       = 2'd1;
+  localparam wait_for_drp           = 2'd2;
+  localparam increment_slice_number = 2'd3;
+  
+  // Convert the real-time signal inputs into register writes for
+  // input to the main POR state machine
+  always @(posedge clk)
+  begin
+    if (reset == 1'b1) begin
+      cor_update_fsm      <= idle;
+      drp_req             <= 1'b0;
+      drp_addr            <= 12'h000;
+      slice_index         <= 2'b00;
+      slice_enable        <= 4'b0000;
+    end
+    else begin
+      case(cor_update_fsm)
+        idle: begin
+          if (clear_or != 4'h0 && drp_busy == 1'b0) begin
+            slice_enable   <= clear_or;
+            cor_update_fsm <= setup_drp_access;
+          end
+        end
+        setup_drp_access: begin
+          drp_addr <= {2'b00, slice_index, 8'h0C};
+          if (slice_enable[slice_index] == 1'b1) begin
+            drp_req        <= 1'b1;
+            cor_update_fsm <= wait_for_drp;
+          end
+          else begin
+            cor_update_fsm <= increment_slice_number;
+          end
+        end
+        wait_for_drp : begin
+          if (drp_busy == 1'b1 || drp_req == 1'b1) begin
+            drp_req <= 1'b0;
+          end
+          else begin
+            cor_update_fsm <= increment_slice_number;
+          end
+        end
+        increment_slice_number : begin
+          if (slice_index < 3) begin
+            slice_index    <= slice_index + 1;
+            cor_update_fsm <= setup_drp_access;
+          end
+          else begin
+            slice_index    <= 2'b00;
+            cor_update_fsm <= idle;
+          end
+        end
+        default : begin
+          cor_update_fsm      <= idle;
+          drp_req             <= 1'b0;
+          drp_addr            <= 12'h000;
+          slice_index         <= 2'b00;
+          slice_enable        <= 4'b0000;
+        end
+      endcase
+    end
+  end
+  
+  assign clear_or_busy = (cor_update_fsm == idle) ? 1'b0 : 1'b1;
+  assign drp_data = 16'h0000;
+  assign drp_mask = 16'h00FF;
+
+endmodule

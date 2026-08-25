@@ -1,0 +1,1241 @@
+<#: ttcl/variables.ttcl :>
+<: setFileName $CompName :>
+<: setFileExtension ".v" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : Ultrascale+ RF Data Converter Subsystem Wrapper
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+// File : <=: CompName :>.v
+//----------------------------------------------------------------------------
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ns / 1ps
+
+(* CORE_GENERATION_INFO = "<=: [getCoreGenerationInfo] :>" *)
+(* X_CORE_INFO = "<=: [getXCoreInfo] :>" *)
+//***********************************Entity Declaration************************
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: CompName :> (
+  // AXI-Lite Control/Status
+  input             s_axi_aclk,
+  input             s_axi_aresetn,
+  input   [17:0]    s_axi_awaddr,
+  input             s_axi_awvalid,
+  output            s_axi_awready,
+  input   [31:0]    s_axi_wdata,
+  input    [3:0]    s_axi_wstrb,
+  input             s_axi_wvalid,
+  output            s_axi_wready,
+  output   [1:0]    s_axi_bresp,
+  output            s_axi_bvalid,
+  input             s_axi_bready,
+  input   [17:0]    s_axi_araddr,
+  input             s_axi_arvalid,
+  output            s_axi_arready,
+  output  [31:0]    s_axi_rdata,
+  output   [1:0]    s_axi_rresp,
+  output            s_axi_rvalid,
+  input             s_axi_rready,
+
+<: if {$sysref_src == 1} { :>
+  // External SYSREF input
+  // input             sysref_in_p,
+  // input             sysref_in_n,
+<: } :>
+<: if {$adc0_multiSync} { :>
+  // ADC User SYSREF Input
+   input             user_sysref_adc,
+<: } :>
+<: if {$dac0_multiSync} { :>
+  // DAC User SYSREF Input
+   input             user_sysref_dac,
+
+<: } :>
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:     set adc_conf [dict get $adc_tile_data_for_tile_config adc $adc_tile settings] :>
+<:     set clkSrc [dict get $adc_conf clkSrc] :>
+<:     if {$tile_en} { :>
+<:       if { $clkSrc == $adc_tile } { :>
+  // ADC Reference Clock for Tile <=:$adc_tile:>
+  // input             adc<=:$adc_tile:>_clk_p,
+  // input             adc<=:$adc_tile:>_clk_n,
+  
+<:       } :>
+  // ADC Fabric Feedback Clock for Tile <=:$adc_tile:>
+  output            clk_adc<=:$adc_tile:>,
+
+  // ADC AXI Streaming Clock and reset for ADC<=:$adc_tile:>
+  input             m<=:$adc_tile:>_axis_aclk,
+  input             m<=:$adc_tile:>_axis_aresetn,
+
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 0 settings] :>
+<:       set tdd_rts0 [dict get $slice_conf tdd_rts] :>
+<:       set obs0 [dict get $slice_conf obs] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 1 settings] :>
+<:       set tdd_rts1 [dict get $slice_conf tdd_rts] :>
+<:       set obs1 [dict get $slice_conf obs] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 2 settings] :>
+<:       set tdd_rts2 [dict get $slice_conf tdd_rts] :>
+<:       set obs2 [dict get $slice_conf obs] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 3 settings] :>
+<:       set tdd_rts3 [dict get $slice_conf tdd_rts] :>
+<:       set obs3 [dict get $slice_conf obs] :>
+<:       if {(($tdd_rts0  == 2 || $obs0 == 1) || ($tdd_rts1 == 2 || $obs1 == 1) || ($tdd_rts2 == 2 || $obs2 == 1) || ($tdd_rts3 == 2 || $obs3 == 1)) && $ipType > 1} { :>
+  // ADC AXI Streaming Clock and Reset for ADC<=:$adc_tile:> observation channel
+  input             m<=:$adc_tile:>_axis_obs_aclk,
+  input             m<=:$adc_tile:>_axis_obs_aresetn,
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach adc [dict keys [dict get $adc_tile_data_for_tile_config adc]] { :>
+<:   set tileConfig [dict get $adc_tile_data_for_tile_config adc $adc settings] :>
+<:   set sliceSum [dict get $tileConfig sliceSum] :>
+<:   if {$sliceSum == 4} { :>
+<:     for { set i 0 } { $i <= 3 } { incr i } { :>
+<:       set sliceConfig [dict get $adc_slice_data_for_tile_config adc $adc slice $i settings] :>
+<:       if {[dict get $sliceConfig on]} { :>
+  // input             vin<=:$adc:><=:$i:>_p,
+  // input             vin<=:$adc:><=:$i:>_n,
+
+<:         if {$cal_freeze} { :>
+  // ADC Signal Lost Indicator for ADC<=:$adc:><=:$i:>
+  input             adc<=:$adc:><=:$i:>_int_cal_freeze,
+  output            adc<=:$adc:><=:$i:>_cal_frozen,
+<:           if {$ipType > 1} { :>
+  output            adc<=:$adc:><=:$i:>_sig_detect,
+<:           } :>
+
+<:         } :>
+<:       } :>
+<:     } :>
+<:   } else { :>
+<:     for { set i 0 } { $i <= 3 } { incr i 2} { :>
+<:       set sliceConfig [dict get $adc_4g_dict adc ${adc}${i} info] :>
+<:       if {[dict get $sliceConfig Enabled]} { :>
+  // input             vin<=:[dict get $sliceConfig pin]:>_p,
+  // input             vin<=:[dict get $sliceConfig pin]:>_n,
+<:         if {$cal_freeze} { :>
+
+  // ADC Signal Lost Indicator for ADC<=:[dict get $sliceConfig pin]:>
+  input             adc<=:[dict get $sliceConfig pin]:>_int_cal_freeze,
+  output            adc<=:[dict get $sliceConfig pin]:>_cal_frozen,
+<:           if {$ipType > 1} { :>
+  output            adc<=:[dict get $sliceConfig pin]:>_sig_detect,
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:  set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+  // ADC AXI Streaming Data for ADC<=:$slice:>
+  output [<=:[dict get $conf AxisWidth]:>:0]    m<=:$slice:>_axis_tdata,
+  output            m<=:$slice:>_axis_tvalid,
+  input             m<=:$slice:>_axis_tready,
+
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     set obs [dict get $slice_conf obs] :>
+<:     if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+  // ADC AXI Streaming Data for ADC<=:$slice:> observation channel
+  output [<=:[dict get $conf ObsAxisWidth]:>:0]    m<=:$slice:>_axis_obs_tdata,
+  output            m<=:$slice:>_axis_obs_tvalid,
+  input             m<=:$slice:>_axis_obs_tready,
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:     set dac_conf [dict get $dac_tile_data_for_tile_config dac $dac_tile settings] :>
+<:     set clkSrc [dict get $dac_conf clkSrc] :> 
+<:     if {$tile_en} { :>
+  // DAC Reference Clock for Tile <=:$dac_tile:>
+<:       if { $clkSrc == [expr {$dac_tile+$dac_start}] } { :>
+  // input             dac<=:$dac_tile:>_clk_p,
+  // input             dac<=:$dac_tile:>_clk_n,
+
+<:       } :>
+  // DAC Fabric Feedback Clock for Tile <=:$dac_tile:>
+  output            clk_dac<=:$dac_tile:>,
+
+  // DAC AXI Streaming and Reset for DAC<=:$dac_tile:>
+  input             s<=:$dac_tile:>_axis_aclk,
+  input             s<=:$dac_tile:>_axis_aresetn,
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach dac [dict keys [dict get $dac_dict dac]] { :>
+<:   foreach dac_en [dict get $dac_dict dac $dac enable] { :>
+<:     if {$dac_en} { :>
+  // output            vout<=:$dac:>_p,
+  // output            vout<=:$dac:>_n,
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:  set conf [dict get $dac_slice_configs dac $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+  // DAC AXI Streaming Data for DAC<=:$slice:>
+  input  [<=:[dict get $conf AxisWidth]:>:0]    s<=:$slice:>_axis_tdata,
+  input             s<=:$slice:>_axis_tvalid,
+  output            s<=:$slice:>_axis_tready,
+
+<:   } :>
+<: } :>
+<: if {$adc_calRts} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+  input            adc<=:$i:>_cal_save_req,
+  output           adc<=:$i:>_cal_save_complete,
+  input            adc<=:$i:>_cal_restore_req,
+  output           adc<=:$i:>_cal_restore_complete,
+  input            adc<=:$i:>_cal_disable_req,
+  output           adc<=:$i:>_cal_disable_complete,
+  output           adc<=:$i:>_cal_update_busy,
+ 
+  input            adc<=:$i:>_usr_bram_wea,
+  input            adc<=:$i:>_usr_bram_ena,
+  input  [5:0]     adc<=:$i:>_usr_bram_addra,
+  input  [15:0]    adc<=:$i:>_usr_bram_dina_mem,
+  output [15:0]    adc<=:$i:>_usr_bram_douta_mem,
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$TESTMODE == 1} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+  input	   			adc<=:$i:>_test_scan_clk,
+  input	 [15:0]	    adc<=:$i:>_test_scan_ctrl,
+  input				adc<=:$i:>_test_scan_mode_b,
+  input				adc<=:$i:>_test_scan_reset,
+  input				adc<=:$i:>_test_se_b,
+  input	 [299:0]	adc<=:$i:>_test_si,
+  output [299:0]	adc<=:$i:>_test_so,
+<:     } :>
+<:   } :>
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:     if {$dac_en} { :>
+  input	 			dac<=:$i:>_test_scan_clk,
+  input	 [15:0]	    dac<=:$i:>_test_scan_ctrl,
+  input				dac<=:$i:>_test_scan_mode_b,
+  input				dac<=:$i:>_test_scan_reset,
+  input				dac<=:$i:>_test_se_b,
+  input	 [299:0]	dac<=:$i:>_test_si,
+  output [299:0]	dac<=:$i:>_test_so,
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_debug} { :>
+  // DAC Debug Ports
+<:   foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:     foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:       if {$tile_en} { :>
+  // DAC<=:$dac_tile:>
+  input   [14:0]    dac<=:$dac_tile:>_cmn_control,
+
+  output  [<=:$cmnWidthm1:>:0]    dac<=:$dac_tile:>0_status,
+  output  [<=:$cmnWidthm1:>:0]    dac<=:$dac_tile:>1_status,
+  output  [<=:$cmnWidthm1:>:0]    dac<=:$dac_tile:>2_status,
+  output  [<=:$cmnWidthm1:>:0]    dac<=:$dac_tile:>3_status,
+
+  output            dac<=:$dac_tile:>_pll_dmon,
+  output            dac<=:$dac_tile:>_pll_lock,
+  output   [3:0]    dac<=:$dac_tile:>_status,
+  output            dac<=:$dac_tile:>_done,
+  output            dac<=:$dac_tile:>_powerup_state,
+
+  output  [11:0]   dac<=:$dac_tile:>_daddr_mon,
+  output  [15:0]   dac<=:$dac_tile:>_di_mon,
+  output           dac<=:$dac_tile:>_den_mon,
+  output           dac<=:$dac_tile:>_dwe_mon,
+  output  [15:0]   dac<=:$dac_tile:>_do_mon,
+  output           dac<=:$dac_tile:>_drdy_mon,
+  output           dac<=:$dac_tile:>_dreq_mon,
+  output           dac<=:$dac_tile:>_dgnt_mon,
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_rts} { :>
+  // DAC Real Time Signal Ports
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:   set dac_conf [dict get $dac_tile_data_for_tile_config dac $i settings] :>
+<:   set multiTile [dict get $dac_conf multi_sync] :>
+<:   if {$dac_en} { :>
+<:       if {$multiTile && $ipType > 1} { :>
+  input             dac<=:$i:>_sysref_gate,
+  output            dac<=:$i:>_sync_out,
+<:       } :>
+<:     } :>
+<:   } :>
+<:   foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:     set conf [dict get $dac_slice_configs dac $slice settings] :>
+<:     if {[dict get $conf PrintAxis] == 1} { :>
+  input             dac<=:$slice:>_pl_event,
+  output            dac<=:$slice:>_datapath_overflow,
+
+<:     } :>
+<:   } :>
+<:   foreach dac [dict keys [dict get $dac_dict dac]] { :>
+<:     foreach dac_en [dict get $dac_dict dac $dac enable] { :>
+<:       if {$dac_en} { :>
+  input    [2:0]    dac<=:$dac:>_fast_shutdown,
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_vop_rts} { :>
+  // DAC Variable Output Power Real Time Signal Ports
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:     if {$dac_en} { :>
+  output            dac<=:$i:>_vop_busy,
+<:     } :>
+<:   } :>
+<:   foreach dac [dict keys [dict get $dac_dict dac]] { :>
+<:     foreach dac_en [dict get $dac_dict dac $dac enable] { :>
+<:       if {$dac_en} { :>
+  input    [9:0]    dac<=:$dac:>_vop_code,
+  input             dac<=:$dac:>_update_vop,
+  output            dac<=:$dac:>_vop_done,
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:   set conf [dict get $dac_slice_configs dac $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     if {$tdd_rts > 0 && $ipType > 1} { :>
+  input             dac<=:$slice:>_tdd_mode,
+  
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_ncoRts} { :>
+  // DAC Real Time NCO Signal Ports
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:   set dac_conf [dict get $dac_tile_data_for_tile_config dac $i settings] :>
+<:   set multiTile [dict get $dac_conf multi_sync] :>
+<:   set printFlag 0 :>
+<:     if {$dac_en} { :>
+<:       for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:         if {$mixer_type == 2} { :>
+<:           set printFlag 1 :>
+  input   [47:0]    dac<=:$i:><=:$j:>_nco_freq,
+  input   [17:0]    dac<=:$i:><=:$j:>_nco_phase,
+  input             dac<=:$i:><=:$j:>_nco_phase_rst,
+  input    [5:0]    dac<=:$i:><=:$j:>_nco_update_en,
+<:           if {$freq_hopping} { :>
+  input    [2:0]    dac<=:$i:><=:$j:>_nco_update_select,
+  input    [2:0]    dac<=:$i:><=:$j:>_select_phase,
+<:           } :>
+<:         } :>
+<:       } :>
+<:       if {$printFlag == 1} { :>
+  input             dac<=:$i:>_nco_update_req,
+<:         if {$freq_hopping} { :>
+  input             dac<=:$i:>_select_phase_update,
+<:         } :>
+<:         if {$multiTile && $i == 0} { :>
+  input             dac<=:$i:>_sysref_int_reenable,
+  input             dac<=:$i:>_sysref_int_gating,
+<:         } :>
+<:         if {$i == 0} { :>
+  output   [1:0]    dac<=:$i:>_nco_update_busy,
+<:         } else { :>
+  output            dac<=:$i:>_nco_update_busy,
+<:         } :>
+<:       } :>
+<:     } :>
+
+<:   } :>
+<: } :>
+<: if {$adc_debug} { :>
+  // ADC Debug Ports
+<:   foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:     foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:       if {$tile_en} { :>
+  // ADC<=:$adc_tile:>
+  input   [14:0]    adc<=:$adc_tile:>_cmn_control,
+
+  output  [<=:$cmnWidthm1:>:0]    adc<=:$adc_tile:>0_status,
+  output  [<=:$cmnWidthm1:>:0]    adc<=:$adc_tile:>1_status,
+  output  [<=:$cmnWidthm1:>:0]    adc<=:$adc_tile:>2_status,
+  output  [<=:$cmnWidthm1:>:0]    adc<=:$adc_tile:>3_status,
+
+  output            adc<=:$adc_tile:>_pll_dmon,
+  output            adc<=:$adc_tile:>_pll_lock,
+  output   [3:0]    adc<=:$adc_tile:>_status,
+  output            adc<=:$adc_tile:>_done,
+  output            adc<=:$adc_tile:>_powerup_state,
+
+  output  [11:0]   adc<=:$adc_tile:>_daddr_mon,
+  output  [15:0]   adc<=:$adc_tile:>_di_mon,
+  output           adc<=:$adc_tile:>_den_mon,
+  output           adc<=:$adc_tile:>_dwe_mon,
+  output  [15:0]   adc<=:$adc_tile:>_do_mon,
+  output           adc<=:$adc_tile:>_drdy_mon,
+  output           adc<=:$adc_tile:>_dreq_mon,
+  output           adc<=:$adc_tile:>_dgnt_mon,
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:   set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     set obs [dict get $slice_conf obs] :>
+<:     if {$tdd_rts > 0 && $ipType > 1} { :>
+  input             adc<=:$slice:>_tdd_mode,
+<:     } :>
+<:       if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+  input             adc<=:$slice:>_tdd_obs,
+<:     } :>
+
+<:   } :>
+<: } :>
+<: if {$adc_rts} { :>
+  // ADC Real Time Signal Ports
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+<:       set adc_conf [dict get $adc_tile_data_for_tile_config adc $i settings] :>
+<:       set multiTile [dict get $adc_conf multi_sync] :>
+<:       if {$multiTile && $ipType > 1} { :>
+  input             adc<=:$i:>_sysref_gate,
+  output            adc<=:$i:>_sync_out,
+<:       } :>
+<:     } :>
+<:   } :>  
+<:   foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:     set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:     if {[dict get $conf PrintAxis] == 1} { :>
+  input             adc<=:$slice:>_pl_event,
+  output            adc<=:$slice:>_datapath_overflow,
+<:     } :>
+
+<:   } :>
+<:   foreach adc [dict keys [dict get $adc_tile_data_for_tile_config adc]] { :>
+<:     set tileConfig [dict get $adc_tile_data_for_tile_config adc $adc settings] :>
+<:     set sliceSum [dict get $tileConfig sliceSum] :>
+<:     if {$sliceSum == 4} { :>
+<:       for { set i 0 } { $i <= 3 } { incr i } { :>
+<:         set sliceConfig [dict get $adc_slice_data_for_tile_config adc $adc slice $i settings] :>
+<:         if {[dict get $sliceConfig on]} { :>
+  output            adc<=:$adc:><=:$i:>_over_voltage,
+<:           if {$ipType > 1} { :>
+  input             adc<=:$adc:><=:$i:>_clear_ov,
+<:           } :>
+  input             adc<=:$adc:><=:$i:>_clear_or,
+  output            adc<=:$adc:><=:$i:>_over_range,
+  output            adc<=:$adc:><=:$i:>_over_threshold1,
+  output            adc<=:$adc:><=:$i:>_over_threshold2,
+<:           if {$ipType > 1} { :>
+  output            adc<=:$adc:><=:$i:>_cm_over_voltage,
+  output            adc<=:$adc:><=:$i:>_cm_under_voltage,
+<:           } :>
+<:         } :>
+<:       } :>
+<:     } else { :>
+<:       for { set i 0 } { $i <= 3 } { incr i 2} { :>
+<:         set sliceConfig [dict get $adc_4g_dict adc ${adc}${i} info] :>
+<:         if {[dict get $sliceConfig Enabled]} { :>
+  output            adc<=:[dict get $sliceConfig pin]:>_over_voltage,
+<:           if {$ipType > 1} { :>
+  input             adc<=:[dict get $sliceConfig pin]:>_clear_ov,
+<:           } :>
+  input             adc<=:[dict get $sliceConfig pin]:>_clear_or,
+  output            adc<=:[dict get $sliceConfig pin]:>_over_range,
+  output            adc<=:[dict get $sliceConfig pin]:>_over_threshold1,
+  output            adc<=:[dict get $sliceConfig pin]:>_over_threshold2,
+<:           if {$ipType > 1} { :>
+  output            adc<=:[dict get $sliceConfig pin]:>_cm_over_voltage,
+  output            adc<=:[dict get $sliceConfig pin]:>_cm_under_voltage,
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_ncoRts} { :>
+  // ADC NCO Real Time Signal Ports
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:   set adc_conf [dict get $adc_tile_data_for_tile_config adc $i settings] :>
+<:   set multiTile [dict get $adc_conf multi_sync] :>
+<:   set sliceSum [dict get $adc_conf sliceSum] :>
+<:   set printFlag 0 :>
+<:     if {$adc_en} { :>
+<:       if {$sliceSum == 4} { :>
+<:         for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:           if {$mixer_type == 2} { :>
+<:           set printFlag 1 :>
+  input   [47:0]    adc<=:$i:><=:$j:>_nco_freq,
+  input   [17:0]    adc<=:$i:><=:$j:>_nco_phase,
+  input             adc<=:$i:><=:$j:>_nco_phase_rst,
+  input    [5:0]    adc<=:$i:><=:$j:>_nco_update_en,
+<:             if {$freq_hopping} { :>
+  input    [2:0]    adc<=:$i:><=:$j:>_nco_update_select,
+  input    [2:0]    adc<=:$i:><=:$j:>_select_phase,
+<:             } :>
+<:           } :>
+<:         } :>
+<:         if {$printFlag == 1} { :>
+  input             adc<=:$i:>_nco_update_req,
+<:           if {$freq_hopping} { :>
+  input             adc<=:$i:>_select_phase_update,
+<:           } :>
+  output            adc<=:$i:>_nco_update_busy,
+<:         } :>
+<:       } else { :>
+<:         for { set j 0 } { $j <= 3 } { incr j 2 } { :>
+<:         set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:         set adcLoc  ${i}${j} :>
+<:         set conf4g [dict get $adc_4g_dict adc $adcLoc info] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:           if {$mixer_type == 2} { :>
+<:           set printFlag 1 :>
+  input   [47:0]    adc<=:[dict get $conf4g pin]:>_nco_freq,
+  input   [17:0]    adc<=:[dict get $conf4g pin]:>_nco_phase,
+  input             adc<=:[dict get $conf4g pin]:>_nco_phase_rst,
+  input    [5:0]    adc<=:[dict get $conf4g pin]:>_nco_update_en,
+<:             if {$freq_hopping} { :>
+  input    [2:0]    adc<=:[dict get $conf4g pin]:>_nco_update_select,
+  input    [2:0]    adc<=:[dict get $conf4g pin]:>_select_phase,
+<:             } :>
+<:           } :>
+<:         } :>
+<:         if {$printFlag == 1} { :>
+  input             adc<=:$i:>_nco_update_req,
+<:           if {$freq_hopping} { :>
+  input             adc<=:$i:>_select_phase_update,
+<:           } :>
+  output            adc<=:$i:>_nco_update_busy,
+<:         } :>
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_dsa_rts} { :>
+  // ADC Real Time Signal Ports
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+  input             adc<=:$i:>_dsa_update,
+<:     } :>
+<:   } :>  
+<:   foreach adc [dict keys [dict get $adc_tile_data_for_tile_config adc]] { :>
+<:     set tileConfig [dict get $adc_tile_data_for_tile_config adc $adc settings] :>
+<:     set sliceSum [dict get $tileConfig sliceSum] :>
+<:     if {$sliceSum == 4} { :>
+<:       for { set i 0 } { $i <= 3 } { incr i } { :>
+<:         set sliceConfig [dict get $adc_slice_data_for_tile_config adc $adc slice $i settings] :>
+<:         if {[dict get $sliceConfig on]} { :>
+<:           if {$ipType > 1} { :>
+  input    [4:0]    adc<=:$adc:><=:$i:>_dsa_code,
+<:           } :>
+<:         } :>
+<:       } :>
+<:     } else { :>
+<:       for { set i 0 } { $i <= 3 } { incr i 2} { :>
+<:         set sliceConfig [dict get $adc_4g_dict adc ${adc}${i} info] :>
+<:         if {[dict get $sliceConfig Enabled]} { :>
+<:           if {$ipType > 1} { :>
+<:           } :>
+<:           if {$ipType > 1} { :>
+  input    [4:0]    adc<=:[dict get $sliceConfig pin]:>_dsa_code,
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+  // Interrupt
+  output            irq
+);
+
+//------------------------------------------------------------
+// Instantiate the Ultrascale+ RF Data Converter Subsystem IP
+//------------------------------------------------------------
+<=: CompName :>_block
+inst(
+  // AXI-Lite Control/Status
+  .s_axi_aclk       (s_axi_aclk),
+  .s_axi_aresetn    (s_axi_aresetn),
+  .s_axi_awaddr     (s_axi_awaddr),
+  .s_axi_awvalid    (s_axi_awvalid),
+  .s_axi_awready    (s_axi_awready),
+  .s_axi_wdata      (s_axi_wdata),
+  .s_axi_wstrb      (s_axi_wstrb),
+  .s_axi_wvalid     (s_axi_wvalid),
+  .s_axi_wready     (s_axi_wready),
+  .s_axi_bresp      (s_axi_bresp),
+  .s_axi_bvalid     (s_axi_bvalid),
+  .s_axi_bready     (s_axi_bready),
+  .s_axi_araddr     (s_axi_araddr),
+  .s_axi_arvalid    (s_axi_arvalid),
+  .s_axi_arready    (s_axi_arready),
+  .s_axi_rdata      (s_axi_rdata),
+  .s_axi_rresp      (s_axi_rresp),
+  .s_axi_rvalid     (s_axi_rvalid),
+  .s_axi_rready     (s_axi_rready),
+
+<: if {($sysref_src == 1)} { :>
+  // External SYSREF Input
+  .sysref_in_p      (sysref_in_p),
+  .sysref_in_n      (sysref_in_n),
+
+<: } :>
+<: if {$adc0_multiSync} { :>
+  // ADC User SYSREF Input
+  .user_sysref_adc  (user_sysref_adc),
+<: } :>
+<: if {$dac0_multiSync} { :>
+  // DAC User SYSREF Input
+  .user_sysref_dac  (user_sysref_dac),
+<: } :>
+
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:     set adc_conf [dict get $adc_tile_data_for_tile_config adc $adc_tile settings] :>
+<:     set clkSrc [dict get $adc_conf clkSrc] :>
+<:     if {$tile_en} { :>
+<:       if { $clkSrc == $adc_tile } { :>
+  // ADC Reference Clock for Tile <=:$adc_tile:>
+  .adc<=:$adc_tile:>_clk_p       (adc<=:$adc_tile:>_clk_p),
+  .adc<=:$adc_tile:>_clk_n       (adc<=:$adc_tile:>_clk_n),
+<:       } else { :>
+  .adc<=:$adc_tile:>_clk_p       (1'b0),
+  .adc<=:$adc_tile:>_clk_n       (1'b0),
+<:       } :>
+
+  // ADC Fabric Feedback Clock for Tile <=:$adc_tile:>
+  .clk_adc<=:$adc_tile:>         (clk_adc<=:$adc_tile:>),
+
+  // ADC AXI Streaming Clock and Reset for ADC<=:$adc_tile:>
+  .m<=:$adc_tile:>_axis_aclk     (m<=:$adc_tile:>_axis_aclk),
+  .m<=:$adc_tile:>_axis_aresetn  (m<=:$adc_tile:>_axis_aresetn),
+
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 0 settings] :>
+<:       set tdd_rts0 [dict get $slice_conf tdd_rts] :>
+<:       set obs0 [dict get $slice_conf obs] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 1 settings] :>
+<:       set tdd_rts1 [dict get $slice_conf tdd_rts] :>
+<:       set obs1 [dict get $slice_conf obs] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 2 settings] :>
+<:       set tdd_rts2 [dict get $slice_conf tdd_rts] :>
+<:       set obs2 [dict get $slice_conf obs] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $adc_tile slice 3 settings] :>
+<:       set tdd_rts3 [dict get $slice_conf tdd_rts] :>
+<:       set obs3 [dict get $slice_conf obs] :>
+<:       if {(($tdd_rts0  == 2 || $obs0 == 1) || ($tdd_rts1 == 2 || $obs1 == 1) || ($tdd_rts2 == 2 || $obs2 == 1) || ($tdd_rts3 == 2 || $obs3 == 1)) && $ipType > 1} { :>
+  // ADC AXI Streaming Clock and Reset for ADC<=:$adc_tile:> observation channel
+  .m<=:$adc_tile:>_axis_obs_aclk     (m<=:$adc_tile:>_axis_obs_aclk),
+  .m<=:$adc_tile:>_axis_obs_aresetn  (m<=:$adc_tile:>_axis_obs_aresetn),
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach adc [dict keys [dict get $adc_tile_data_for_tile_config adc]] { :>
+<:   set tileConfig [dict get $adc_tile_data_for_tile_config adc $adc settings] :>
+<:   set sliceSum [dict get $tileConfig sliceSum] :>
+<:   if {$sliceSum == 4} { :>
+<:     for { set i 0 } { $i <= 3 } { incr i } { :>
+<:       set sliceConfig [dict get $adc_slice_data_for_tile_config adc $adc slice $i settings] :>
+<:       if {[dict get $sliceConfig on]} { :>
+  .vin<=:$adc:><=:$i:>_p          (vin<=:$adc:><=:$i:>_p),
+  .vin<=:$adc:><=:$i:>_n          (vin<=:$adc:><=:$i:>_n),
+<:         if {$cal_freeze} { :>
+
+   // ADC Signal Lost Indicator for ADC<=:$adc:><=:$i:>
+  .adc<=:$adc:><=:$i:>_int_cal_freeze    (adc<=:$adc:><=:$i:>_int_cal_freeze),
+  .adc<=:$adc:><=:$i:>_cal_frozen        (adc<=:$adc:><=:$i:>_cal_frozen),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_sig_detect        (adc<=:$adc:><=:$i:>_sig_detect),
+<:           } :>
+<:         } else { :>
+
+  .adc<=:$adc:><=:$i:>_int_cal_freeze    (1'b0),
+  .adc<=:$adc:><=:$i:>_cal_frozen        (),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_sig_detect        (),
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } else { :>
+<:     for { set i 0 } { $i <= 3 } { incr i 2} { :>
+<:       set sliceConfig [dict get $adc_4g_dict adc ${adc}${i} info] :>
+<:       if {[dict get $sliceConfig Enabled]} { :>
+  .vin<=:[dict get $sliceConfig pin]:>_p          (vin<=:[dict get $sliceConfig pin]:>_p),
+  .vin<=:[dict get $sliceConfig pin]:>_n          (vin<=:[dict get $sliceConfig pin]:>_n),
+<:         if {$cal_freeze} { :>
+
+  // ADC Signal Lost Indicator for ADC<=:[dict get $sliceConfig pin]:>
+  .adc<=:$adc:><=:$i:>_int_cal_freeze  (adc<=:[dict get $sliceConfig pin]:>_int_cal_freeze),
+  .adc<=:$adc:><=:$i:>_cal_frozen      (adc<=:[dict get $sliceConfig pin]:>_cal_frozen),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_sig_detect      (adc<=:[dict get $sliceConfig pin]:>_sig_detect),
+<:           } :>
+<:         } else { :>
+
+  // ADC Signal Lost Indicator for ADC<=:[dict get $sliceConfig pin]:>
+  .adc<=:$adc:><=:$i:>_int_cal_freeze  (1'b0),
+  .adc<=:$adc:><=:$i:>_cal_frozen      (),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_sig_detect      (),
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:  set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+  // ADC AXI Streaming Data for ADC<=:$slice:>
+  .m<=:$slice:>_axis_tdata   (m<=:$slice:>_axis_tdata),
+  .m<=:$slice:>_axis_tvalid  (m<=:$slice:>_axis_tvalid),
+  .m<=:$slice:>_axis_tready  (m<=:$slice:>_axis_tready),
+
+<:       set i [string range $slice 0 0] :>
+<:       set j [string range $slice 1 1] :>
+<:       set slice_conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:       set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:       set obs [dict get $slice_conf obs] :>
+<:       if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+  // ADC AXI Streaming Data for ADC<=:$slice:> observation channel
+  .m<=:$slice:>_axis_obs_tdata  (m<=:$slice:>_axis_obs_tdata),
+  .m<=:$slice:>_axis_obs_tvalid (m<=:$slice:>_axis_obs_tvalid),
+  .m<=:$slice:>_axis_obs_tready (m<=:$slice:>_axis_obs_tready),
+
+<:     } :>
+<:   } :>
+<: } :>
+
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:     set dac_conf [dict get $dac_tile_data_for_tile_config dac $dac_tile settings] :>
+<:     set clkSrc [dict get $dac_conf clkSrc] :>
+<:     if {$tile_en} { :>
+  // DAC Reference Clock for Tile <=:$dac_tile:>
+<:       if { $clkSrc == [expr {$dac_tile+$dac_start}] } { :>
+  .dac<=:$dac_tile:>_clk_p       (dac<=:$dac_tile:>_clk_p),
+  .dac<=:$dac_tile:>_clk_n       (dac<=:$dac_tile:>_clk_n),
+<:       } else { :>
+  .dac<=:$dac_tile:>_clk_p       (1'b0),
+  .dac<=:$dac_tile:>_clk_n       (1'b0),
+<:       } :>
+
+  // DAC Fabric Feedback Clock for Tile <=:$dac_tile:>
+  .clk_dac<=:$dac_tile:>         (clk_dac<=:$dac_tile:>),
+
+  // DAC AXI Streaming Clock and Reset for DAC<=:$dac_tile:>
+  .s<=:$dac_tile:>_axis_aclk     (s<=:$dac_tile:>_axis_aclk),
+  .s<=:$dac_tile:>_axis_aresetn  (s<=:$dac_tile:>_axis_aresetn),
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach dac [dict keys [dict get $dac_dict dac]] { :>
+<:   foreach dac_en [dict get $dac_dict dac $dac enable] { :>
+<:     if {$dac_en} { :>
+  .vout<=:$dac:>_p         (vout<=:$dac:>_p),
+  .vout<=:$dac:>_n         (vout<=:$dac:>_n),
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:  set conf [dict get $dac_slice_configs dac $slice settings] :>
+<: if {[dict get $conf PrintAxis] == 1} { :>
+  // DAC AXI Streaming Data for DAC<=:$slice:>
+  .s<=:$slice:>_axis_tdata   (s<=:$slice:>_axis_tdata),
+  .s<=:$slice:>_axis_tvalid  (s<=:$slice:>_axis_tvalid),
+  .s<=:$slice:>_axis_tready  (s<=:$slice:>_axis_tready),
+
+<:   } :>
+<: } :>
+  // DAC Debug Ports
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:     if {$tile_en && $dac_debug} { :>
+  // DAC<=:$dac_tile:>
+  .dac<=:$dac_tile:>_cmn_control   (dac<=:$dac_tile:>_cmn_control),
+
+  .dac<=:$dac_tile:>0_status       (dac<=:$dac_tile:>0_status),
+  .dac<=:$dac_tile:>1_status       (dac<=:$dac_tile:>1_status),
+  .dac<=:$dac_tile:>2_status       (dac<=:$dac_tile:>2_status),
+  .dac<=:$dac_tile:>3_status       (dac<=:$dac_tile:>3_status),
+
+  .dac<=:$dac_tile:>_pll_dmon      (dac<=:$dac_tile:>_pll_dmon),
+  .dac<=:$dac_tile:>_pll_lock      (dac<=:$dac_tile:>_pll_lock),
+  .dac<=:$dac_tile:>_status        (dac<=:$dac_tile:>_status),
+  .dac<=:$dac_tile:>_done          (dac<=:$dac_tile:>_done),
+  .dac<=:$dac_tile:>_powerup_state (dac<=:$dac_tile:>_powerup_state),
+
+  .dac<=:$dac_tile:>_daddr_mon     (dac<=:$dac_tile:>_daddr_mon),
+  .dac<=:$dac_tile:>_di_mon        (dac<=:$dac_tile:>_di_mon),
+  .dac<=:$dac_tile:>_den_mon       (dac<=:$dac_tile:>_den_mon),
+  .dac<=:$dac_tile:>_dwe_mon       (dac<=:$dac_tile:>_dwe_mon),
+  .dac<=:$dac_tile:>_do_mon        (dac<=:$dac_tile:>_do_mon),
+  .dac<=:$dac_tile:>_drdy_mon      (dac<=:$dac_tile:>_drdy_mon),
+  .dac<=:$dac_tile:>_dreq_mon      (dac<=:$dac_tile:>_dreq_mon),
+  .dac<=:$dac_tile:>_dgnt_mon      (dac<=:$dac_tile:>_dgnt_mon),
+
+<:     } else { :>
+  // DAC<=:$dac_tile:>
+  .dac<=:$dac_tile:>_cmn_control   (15'h0000),
+  
+  .dac<=:$dac_tile:>0_status       (),
+  .dac<=:$dac_tile:>1_status       (),
+  .dac<=:$dac_tile:>2_status       (),
+  .dac<=:$dac_tile:>3_status       (),
+
+  .dac<=:$dac_tile:>_pll_dmon      (),
+  .dac<=:$dac_tile:>_pll_lock      (),
+  .dac<=:$dac_tile:>_status        (),
+  .dac<=:$dac_tile:>_done          (),
+  .dac<=:$dac_tile:>_powerup_state (),
+
+  .dac<=:$dac_tile:>_daddr_mon     (),
+  .dac<=:$dac_tile:>_di_mon        (),
+  .dac<=:$dac_tile:>_den_mon       (),
+  .dac<=:$dac_tile:>_dwe_mon       (),
+  .dac<=:$dac_tile:>_do_mon        (),
+  .dac<=:$dac_tile:>_drdy_mon      (),
+  .dac<=:$dac_tile:>_dreq_mon      (),
+  .dac<=:$dac_tile:>_dgnt_mon      (),
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_rts} { :>
+  // DAC Real Time Signal Ports
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:     set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:     set dac_conf [dict get $dac_tile_data_for_tile_config dac $i settings] :>
+<:     set multiTile [dict get $dac_conf multi_sync] :>
+<:     if {$dac_en} { :>
+<:       if {$multiTile && $ipType > 1} { :>
+  .dac<=:$i:>_sysref_gate       (dac<=:$i:>_sysref_gate),
+  .dac<=:$i:>_sync_out          (dac<=:$i:>_sync_out),
+<:       } :>
+<:     } :>
+<:   } :>
+<:   foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:   set conf [dict get $dac_slice_configs dac $slice settings] :>
+<:     if {[dict get $conf PrintAxis] == 1} { :>
+  .dac<=:$slice:>_pl_event         (dac<=:$slice:>_pl_event),
+  .dac<=:$slice:>_datapath_overflow (dac<=:$slice:>_datapath_overflow),
+
+<:     } :>
+<:   } :>
+<:   foreach dac [dict keys [dict get $dac_dict dac]] { :>
+<:     foreach dac_en [dict get $dac_dict dac $dac enable] { :>
+<:       if {$dac_en} { :>
+  .dac<=:$dac:>_fast_shutdown    (dac<=:$dac:>_fast_shutdown),
+<:       } :>
+<:     } :>
+
+<:   } :>
+<: } :>
+<: if {$dac_vop_rts} { :>
+  // DAC Variable Output Power Real Time Signal Ports
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:     set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:     if {$dac_en} { :>
+  .dac<=:$i:>_update_vop_busy   (dac<=:$i:>_vop_busy),
+<:     } :>
+<:   } :>
+<: foreach dac [dict keys [dict get $dac_dict dac]] { :>
+<:   foreach dac_en [dict get $dac_dict dac $dac enable] { :>
+<:     if {$dac_en} { :>
+  .dac<=:$dac:>_vop_code         (dac<=:$dac:>_vop_code),
+  .dac<=:$dac:>_update_vop       (dac<=:$dac:>_update_vop),
+  .dac<=:$dac:>_vop_done         (dac<=:$dac:>_vop_done),
+<:     } :>
+<:   } :>
+
+<: } :>
+<: } :>
+<: foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:   set conf [dict get $dac_slice_configs dac $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     if {$tdd_rts > 0 && $ipType > 1} { :>
+  .dac<=:$slice:>_tdd_mode         ({1'b0,dac<=:$slice:>_tdd_mode}),
+  
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_ncoRts} { :>
+  // DAC NCO Real Time Signal Ports
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:   set dac_conf [dict get $dac_tile_data_for_tile_config dac $i settings] :>
+<:   set multiTile [dict get $dac_conf multi_sync] :>
+<:   set printFlag 0 :>
+<:     if {$dac_en} { :>
+<:       for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:         if {$mixer_type == 2} { :>
+<:           set printFlag 1 :>
+  .dac<=:$i:><=:$j:>_nco_freq        (dac<=:$i:><=:$j:>_nco_freq),
+  .dac<=:$i:><=:$j:>_nco_phase       (dac<=:$i:><=:$j:>_nco_phase),
+  .dac<=:$i:><=:$j:>_nco_phase_rst   (dac<=:$i:><=:$j:>_nco_phase_rst),
+  .dac<=:$i:><=:$j:>_nco_update_en   (dac<=:$i:><=:$j:>_nco_update_en),
+<:           if {$freq_hopping} { :>
+    .dac<=:$i:><=:$j:>_nco_update_select   (dac<=:$i:><=:$j:>_nco_update_select),
+    .dac<=:$i:><=:$j:>_select_phase        (dac<=:$i:><=:$j:>_select_phase),
+<:           } :>
+<:         } :>
+<:       } :>
+<:       if {$printFlag == 1} { :>
+  .dac<=:$i:>_nco_update_req   (dac<=:$i:>_nco_update_req),
+<:         if {$freq_hopping} { :>
+    .dac<=:$i:>_select_phase_update (dac<=:$i:>_select_phase_update),
+<:         } :>
+<:         if {$i == 0} { :>
+<:           if {$multiTile} { :>
+  .dac<=:$i:>_sysref_int_reenable    (dac<=:$i:>_sysref_int_reenable),
+  .dac<=:$i:>_sysref_int_gating      (dac<=:$i:>_sysref_int_gating),
+<:           } else { :>
+  .dac<=:$i:>_sysref_int_reenable    (1'b0),
+  .dac<=:$i:>_sysref_int_gating      (1'b0),
+<:           } :>
+<:         } :>
+  .dac<=:$i:>_nco_update_busy  (dac<=:$i:>_nco_update_busy),
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$TESTMODE == 1} { :>
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:     if {$dac_en} { :>
+  .test_scan_ctrl_dac<=:$i:>     	(dac<=:$i:>_test_scan_ctrl       	),
+  .test_scan_clk_dac<=:$i:>      	(dac<=:$i:>_test_scan_clk           ),
+  .test_scan_mode_b_dac<=:$i:>   	(dac<=:$i:>_test_scan_mode_b     	),
+  .test_scan_reset_dac<=:$i:>       (dac<=:$i:>_test_scan_reset      	),
+  .test_se_b_dac<=:$i:>             (dac<=:$i:>_test_se_b            	),
+  .test_si_dac<=:$i:>               (dac<=:$i:>_test_si					),
+  .test_so_dac<=:$i:>               (dac<=:$i:>_test_so					),
+<:     } :>
+<:   } :>
+<: } :>
+  // ADC Debug Ports
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:     if {$tile_en && $adc_debug} { :>
+  // ADC<=:$adc_tile:>
+  .adc<=:$adc_tile:>_cmn_control   (adc<=:$adc_tile:>_cmn_control),
+
+  .adc<=:$adc_tile:>0_status       (adc<=:$adc_tile:>0_status),
+  .adc<=:$adc_tile:>1_status       (adc<=:$adc_tile:>1_status),
+  .adc<=:$adc_tile:>2_status       (adc<=:$adc_tile:>2_status),
+  .adc<=:$adc_tile:>3_status       (adc<=:$adc_tile:>3_status),
+
+  .adc<=:$adc_tile:>_pll_dmon      (adc<=:$adc_tile:>_pll_dmon),
+  .adc<=:$adc_tile:>_pll_lock      (adc<=:$adc_tile:>_pll_lock),
+  .adc<=:$adc_tile:>_status        (adc<=:$adc_tile:>_status),
+  .adc<=:$adc_tile:>_done          (adc<=:$adc_tile:>_done),
+  .adc<=:$adc_tile:>_powerup_state (adc<=:$adc_tile:>_powerup_state),
+
+  .adc<=:$adc_tile:>_daddr_mon     (adc<=:$adc_tile:>_daddr_mon),
+  .adc<=:$adc_tile:>_di_mon        (adc<=:$adc_tile:>_di_mon),
+  .adc<=:$adc_tile:>_den_mon       (adc<=:$adc_tile:>_den_mon),
+  .adc<=:$adc_tile:>_dwe_mon       (adc<=:$adc_tile:>_dwe_mon),
+  .adc<=:$adc_tile:>_do_mon        (adc<=:$adc_tile:>_do_mon),
+  .adc<=:$adc_tile:>_drdy_mon      (adc<=:$adc_tile:>_drdy_mon),
+  .adc<=:$adc_tile:>_dreq_mon      (adc<=:$adc_tile:>_dreq_mon),
+  .adc<=:$adc_tile:>_dgnt_mon      (adc<=:$adc_tile:>_dgnt_mon),
+
+<:     } else { :>
+  // ADC<=:$adc_tile:>
+  .adc<=:$adc_tile:>_cmn_control (15'h0000),
+
+  .adc<=:$adc_tile:>0_status       (),
+  .adc<=:$adc_tile:>1_status       (),
+  .adc<=:$adc_tile:>2_status       (),
+  .adc<=:$adc_tile:>3_status       (),
+
+  .adc<=:$adc_tile:>_pll_dmon      (),
+  .adc<=:$adc_tile:>_pll_lock      (),
+  .adc<=:$adc_tile:>_status        (),
+  .adc<=:$adc_tile:>_done          (),
+  .adc<=:$adc_tile:>_powerup_state (),
+
+  .adc<=:$adc_tile:>_daddr_mon     (),
+  .adc<=:$adc_tile:>_di_mon        (),
+  .adc<=:$adc_tile:>_den_mon       (),
+  .adc<=:$adc_tile:>_dwe_mon       (),
+  .adc<=:$adc_tile:>_do_mon        (),
+  .adc<=:$adc_tile:>_drdy_mon      (),
+  .adc<=:$adc_tile:>_dreq_mon      (),
+  .adc<=:$adc_tile:>_dgnt_mon      (),
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:   set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     set obs [dict get $slice_conf obs] :>
+<:     if {$tdd_rts > 0 && $ipType > 1} { :>
+  .adc<=:$slice:>_tdd_mode        ({1'b0,adc<=:$slice:>_tdd_mode}),
+<:     } :>
+<:     if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+  .adc<=:$slice:>_tdd_obs         (adc<=:$slice:>_tdd_obs),
+<:     } :>
+
+<:   } :>
+<: } :>
+<: if {$adc_rts} { :>
+  // ADC Real Time Signal Ports
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+<:       set adc_conf [dict get $adc_tile_data_for_tile_config adc $i settings] :>
+<:       set multiTile [dict get $adc_conf multi_sync] :>
+<:       if {$multiTile && $ipType > 1} { :>
+  .adc<=:$i:>_sysref_gate      (adc<=:$i:>_sysref_gate),
+  .adc<=:$i:>_sync_out         (adc<=:$i:>_sync_out),
+<:       } :>
+<:     } :>
+<:   } :>
+<: foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:   set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+  .adc<=:$slice:>_pl_event        (adc<=:$slice:>_pl_event),
+  .adc<=:$slice:>_datapath_overflow (adc<=:$slice:>_datapath_overflow),
+
+<:   } :>
+<: } :>
+<:   foreach adc [dict keys [dict get $adc_tile_data_for_tile_config adc]] { :>
+<:     set tileConfig [dict get $adc_tile_data_for_tile_config adc $adc settings] :>
+<:     set sliceSum [dict get $tileConfig sliceSum] :>
+<:     if {$sliceSum == 4} { :>
+<:       for { set i 0 } { $i <= 3 } { incr i } { :>
+<:         set sliceConfig [dict get $adc_slice_data_for_tile_config adc $adc slice $i settings] :>
+<:         if {[dict get $sliceConfig on]} { :>
+  .adc<=:$adc:><=:$i:>_over_voltage     (adc<=:$adc:><=:$i:>_over_voltage),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_clear_ov         (adc<=:$adc:><=:$i:>_clear_ov),
+<:           } :>
+  .adc<=:$adc:><=:$i:>_clear_or         (adc<=:$adc:><=:$i:>_clear_or),
+  .adc<=:$adc:><=:$i:>_over_range       (adc<=:$adc:><=:$i:>_over_range),
+  .adc<=:$adc:><=:$i:>_over_threshold1  (adc<=:$adc:><=:$i:>_over_threshold1),
+  .adc<=:$adc:><=:$i:>_over_threshold2  (adc<=:$adc:><=:$i:>_over_threshold2),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_cm_over_voltage  (adc<=:$adc:><=:$i:>_cm_over_voltage),
+  .adc<=:$adc:><=:$i:>_cm_under_voltage (adc<=:$adc:><=:$i:>_cm_under_voltage),
+<:           } :>
+<:         } :>
+<:       } :>
+<:     } else { :>
+<:       for { set i 0 } { $i <= 3 } { incr i 2} { :>
+<:         set sliceConfig [dict get $adc_4g_dict adc ${adc}${i} info] :>
+<:         if {[dict get $sliceConfig Enabled]} { :>
+  .adc<=:$adc:><=:$i:>_over_voltage    (adc<=:[dict get $sliceConfig pin]:>_over_voltage),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_clear_ov        (adc<=:[dict get $sliceConfig pin]:>_clear_ov),
+<:           } :>
+  .adc<=:$adc:><=:$i:>_clear_or        (adc<=:[dict get $sliceConfig pin]:>_clear_or),
+  .adc<=:$adc:><=:$i:>_over_range      (adc<=:[dict get $sliceConfig pin]:>_over_range),
+  .adc<=:$adc:><=:$i:>_over_threshold1 (adc<=:[dict get $sliceConfig pin]:>_over_threshold1),
+  .adc<=:$adc:><=:$i:>_over_threshold2 (adc<=:[dict get $sliceConfig pin]:>_over_threshold2),
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_cm_over_voltage  (adc<=:[dict get $sliceConfig pin]:>_cm_over_voltage),
+  .adc<=:$adc:><=:$i:>_cm_under_voltage (adc<=:[dict get $sliceConfig pin]:>_cm_under_voltage),
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_ncoRts} { :>
+  // ADC NCO Real Time Signal Ports
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:   set adc_conf [dict get $adc_tile_data_for_tile_config adc $i settings] :>
+<:   set multiTile [dict get $adc_conf multi_sync] :>
+<:   set sliceSum [dict get $adc_conf sliceSum] :>
+<:   set printFlag 0 :>
+<:     if {$adc_en} { :>
+<:       if {$sliceSum == 4} { :>
+<:         for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:           if {$mixer_type == 2} { :>
+<:           set printFlag 1 :>
+  .adc<=:$i:><=:$j:>_nco_freq        (adc<=:$i:><=:$j:>_nco_freq),
+  .adc<=:$i:><=:$j:>_nco_phase       (adc<=:$i:><=:$j:>_nco_phase),
+  .adc<=:$i:><=:$j:>_nco_phase_rst   (adc<=:$i:><=:$j:>_nco_phase_rst),
+  .adc<=:$i:><=:$j:>_nco_update_en   (adc<=:$i:><=:$j:>_nco_update_en),
+<:             if {$freq_hopping} { :>
+  .adc<=:$i:><=:$j:>_nco_update_select   (adc<=:$i:><=:$j:>_nco_update_select),
+  .adc<=:$i:><=:$j:>_select_phase        (adc<=:$i:><=:$j:>_select_phase),
+<:             } :>
+<:           } :>
+<:         } :>
+<:         if {$printFlag == 1} { :>
+  .adc<=:$i:>_nco_update_req    (adc<=:$i:>_nco_update_req),
+<:           if {$freq_hopping} { :>
+  .adc<=:$i:>_select_phase_update (adc<=:$i:>_select_phase_update),
+<:           } :>
+  .adc<=:$i:>_nco_update_busy   (adc<=:$i:>_nco_update_busy),
+<:         } :>
+
+<:       } else { :>
+<:         for { set j 0 } { $j <= 3 } { incr j 2 } { :>
+<:         set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:         set adcLoc  ${i}${j} :>
+<:         set conf4g [dict get $adc_4g_dict adc $adcLoc info] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:           if {$mixer_type == 2} { :>
+<:           set printFlag 1 :>
+  .adc<=:[dict get $conf4g pin]:>_nco_freq       (adc<=:[dict get $conf4g pin]:>_nco_freq),
+  .adc<=:[dict get $conf4g pin]:>_nco_phase      (adc<=:[dict get $conf4g pin]:>_nco_phase),
+  .adc<=:[dict get $conf4g pin]:>_nco_phase_rst  (adc<=:[dict get $conf4g pin]:>_nco_phase_rst),
+  .adc<=:[dict get $conf4g pin]:>_nco_update_en  (adc<=:[dict get $conf4g pin]:>_nco_update_en),
+<:             if {$freq_hopping} { :>
+  .adc<=:[dict get $conf4g pin]:>_nco_update_select   (adc<=:[dict get $conf4g pin]:>_nco_update_select),
+  .adc<=:[dict get $conf4g pin]:>_select_phase        (adc<=:[dict get $conf4g pin]:>_select_phase),
+<:             } :>
+<:           } :>
+<:         } :>
+<:         if {$printFlag == 1} { :>
+  .adc<=:$i:>_nco_update_req    (adc<=:$i:>_nco_update_req),
+<:           if {$freq_hopping} { :>
+  .adc<=:$i:>_select_phase_update (adc<=:$i:>_select_phase_update),
+<:           } :>
+  .adc<=:$i:>_nco_update_busy   (adc<=:$i:>_nco_update_busy),
+<:         } :>
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_dsa_rts} { :>
+  // ADC DSA Real Time Signal Ports
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+  .adc<=:$i:>_dsa_update       (adc<=:$i:>_dsa_update),
+<:     } :>
+<:   } :>
+<:   foreach adc [dict keys [dict get $adc_tile_data_for_tile_config adc]] { :>
+<:     set tileConfig [dict get $adc_tile_data_for_tile_config adc $adc settings] :>
+<:     set sliceSum [dict get $tileConfig sliceSum] :>
+<:     if {$sliceSum == 4} { :>
+<:       for { set i 0 } { $i <= 3 } { incr i } { :>
+<:         set sliceConfig [dict get $adc_slice_data_for_tile_config adc $adc slice $i settings] :>
+<:         if {[dict get $sliceConfig on]} { :>
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_dsa_code         (adc<=:$adc:><=:$i:>_dsa_code),
+<:           } :>
+<:         } :>
+<:       } :>
+<:     } else { :>
+<:       for { set i 0 } { $i <= 3 } { incr i 2} { :>
+<:         set sliceConfig [dict get $adc_4g_dict adc ${adc}${i} info] :>
+<:         if {[dict get $sliceConfig Enabled]} { :>
+<:           if {$ipType > 1} { :>
+  .adc<=:$adc:><=:$i:>_dsa_code         (adc<=:[dict get $sliceConfig pin]:>_dsa_code),
+<:           } :>
+<:         } :>
+<:       } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_calRts} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+  .adc<=:$i:>_cal_save_req          (adc<=:$i:>_cal_save_req),
+  .adc<=:$i:>_cal_save_complete     (adc<=:$i:>_cal_save_complete),
+  .adc<=:$i:>_cal_restore_req       (adc<=:$i:>_cal_restore_req),
+  .adc<=:$i:>_cal_restore_complete  (adc<=:$i:>_cal_restore_complete),
+  .adc<=:$i:>_cal_disable_req       (adc<=:$i:>_cal_disable_req),
+  .adc<=:$i:>_cal_disable_complete  (adc<=:$i:>_cal_disable_complete),
+  .adc<=:$i:>_cal_update_busy       (adc<=:$i:>_cal_update_busy),
+  .adc<=:$i:>_usr_bram_wea          (adc<=:$i:>_usr_bram_wea),
+  .adc<=:$i:>_usr_bram_ena          (adc<=:$i:>_usr_bram_ena),
+  .adc<=:$i:>_usr_bram_addra        (adc<=:$i:>_usr_bram_addra),
+  .adc<=:$i:>_usr_bram_dina_mem     (adc<=:$i:>_usr_bram_dina_mem),
+  .adc<=:$i:>_usr_bram_douta_mem    (adc<=:$i:>_usr_bram_douta_mem),
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$TESTMODE == 1} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     if {$adc_en} { :>
+  .test_scan_ctrl_adc<=:$i:>     	(adc<=:$i:>_test_scan_ctrl       	),
+  .test_scan_clk_adc<=:$i:>      	(adc<=:$i:>_test_scan_clk           ),
+  .test_scan_mode_b_adc<=:$i:>   	(adc<=:$i:>_test_scan_mode_b     	),
+  .test_scan_reset_adc<=:$i:>       (adc<=:$i:>_test_scan_reset      	),
+  .test_se_b_adc<=:$i:>             (adc<=:$i:>_test_se_b            	),
+  .test_si_adc<=:$i:>               (adc<=:$i:>_test_si					),
+  .test_so_adc<=:$i:>               (adc<=:$i:>_test_so					),
+<:     } :>
+<:   } :>
+<: } :>
+  // Interrupt
+  .irq              (irq)
+);
+
+endmodule

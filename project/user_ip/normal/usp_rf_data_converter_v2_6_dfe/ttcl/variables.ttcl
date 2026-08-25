@@ -1,0 +1,2907 @@
+<: source_ipfile "xgui/helper_procs.tcl" :>
+<:;############################################################################### :>
+<:;# Source AMS data file :>
+<:  set amsdata {} ;# Initialise the AMS data dict :>
+<#: ttcl/data/ams_data.ttcl :>
+<#: ttcl/data/ams_data_helper.ttcl :>
+<: set ams_data_override [getStringValue "C_AMS_Factory_Var"] :>
+<: ;# if { [ dict exists $ams_data_override hsams dac all slice all namedFunction ] } {:>
+<: ;#    puts "This is a valid AMS override" :>
+<: ;#    puts $ams_data_override:>
+<: ;# } :>
+<:;############################################################################### :>
+<: set c_xdevice [getProjectDevice] :>
+<: if {[regexp -nocase -- {ku11p.*} $c_xdevice] || [regexp -nocase -- {vu3p.*} $c_xdevice] || [regexp -nocase -- {zu28dr.*} $c_xdevice]} { :>
+<:   if {[info commands get_project_property_fmsh] ne ""} { :>
+<:     set c_xdevice [get_project_property_fmsh Device] :>
+<:   } :>
+<: } :>
+<: set is_rf4p 0 :>
+<: if {[regexp -nocase -- {vu4p.*} $c_xdevice]} { :>
+<:   set is_rf4p 1 :>
+<: } :>
+<: set c_xspeed [getProjectSpeedGrade] :>
+<: set c_family [getFamily] :>
+<: set c_package [getProjectPackage] :>
+<: set CompName [getComponentNameString] :>
+<: set version [get_property VERSION [current_ipcomp]] :>
+<: regexp {^(\d+)\.(\d+)$} $version -> major minor :>
+<: set revision [get_property CORE_REVISION [current_ipcomp]] :>
+<: set silicon_revision [getIntValue "C_Silicon_Revision"] :>
+<: set ipType [getIntValue "C_IP_Type"] :>
+<: set axiclk_freq [getIntValue "C_Axiclk_Freq"] :>
+<: set axiclk_period [format %.3f [expr (1000.0/$axiclk_freq)]] :>
+<: set axiclk_periodInPs [expr round(ceil(1000000/$axiclk_freq)) ]:>
+<: set pl_clk_freq [getIntValue "C_PL_Clock_Freq"] :>
+<: set pl_clk_period [format %.3f [expr (1000.0/$pl_clk_freq)]] :>
+<: set pl_clk_periodInPs [expr round(ceil(1000000/$pl_clk_freq)) ]:>
+<:;# This variable now set twice, needs a clean up :>
+<::>
+<: set is4g [getIntValue "C_High_Speed_ADC"] :>
+<: set SLRSELECT [get_parameter_property "SLRSELECT"]:>
+<: set prod_multi_slr [get_parameter_property "Production_Multi_SLR"]:>
+<: set TESTMODE [get_parameter_property "TESTMODE"]:>
+<: set adc_is4gsps [getIntValue "C_High_Speed_ADC"] :>
+<: set dac_tiles [get_dac_tiles $c_xdevice] :>
+<: set adc_tiles [get_adc_tiles $c_xdevice] :>
+<: set dac_start [get_dac_start $c_xdevice] :>
+<: set totalTiles [expr {$dac_tiles+$adc_tiles}] :>
+<: set adc_debug [get_property MODELPARAM_VALUE.C_ADC_Debug] :>
+<: set dac_debug [get_property MODELPARAM_VALUE.C_DAC_Debug] :>
+<: set dac_out_cur [getIntValue "C_DAC_Output_Current"] :>
+<: set adc_rts [get_property MODELPARAM_VALUE.C_ADC_RTS] :>
+<: set dac_rts [get_property MODELPARAM_VALUE.C_DAC_RTS] :>
+<: set adc_ncoRts [get_property MODELPARAM_VALUE.C_ADC_NCO_RTS] :>
+<: set dac_ncoRts [get_property MODELPARAM_VALUE.C_DAC_NCO_RTS] :>
+<: set adc_calRts [get_property MODELPARAM_VALUE.C_ADC_CAL_RTS] :>
+<: set dac_vop_rts [get_property MODELPARAM_VALUE.C_DAC_VOP_RTS] :>
+<: set adc_dsa_rts [get_property MODELPARAM_VALUE.C_ADC_DSA_RTS] :>
+<: set dac_mts_variable_fabric_width [get_property MODELPARAM_VALUE.C_DAC_MTS_Variable_Fabric_Width] :>
+<: set adc_mts_variable_fabric_width [get_property MODELPARAM_VALUE.C_ADC_MTS_Variable_Fabric_Width] :>
+<: set cal_freeze [get_property MODELPARAM_VALUE.C_Calibration_Freeze] :>
+<: set auto_cal_freeze [get_property MODELPARAM_VALUE.C_Auto_Calibration_Freeze] :>
+<: set build_in_freeze [get_property MODELPARAM_VALUE.C_Buildin_Calibration_Freeze] :>
+<: set buildin_cal_db [get_property MODELPARAM_VALUE.C_Buildin_Calibration_db] :>
+<: set buildin_cal_duration [get_property MODELPARAM_VALUE.C_Buildin_Calibration_Duration] :>
+<: set cal_time [get_property MODELPARAM_VALUE.C_Calibration_Time] :>
+<: set clk_detec [get_property MODELPARAM_VALUE.C_Analog_Detection] :>
+<: set dac_vop_mode [get_property MODELPARAM_VALUE.C_DAC_VOP_Mode] :>
+<: set freq_hopping [get_property MODELPARAM_VALUE.C_RESERVED_2] :>
+<: set vnc_ois_change [get_property MODELPARAM_VALUE.C_VNC_Include_OIS_Change] :>
+<: set vnc_fs2_change [get_property MODELPARAM_VALUE.C_VNC_Include_Fs2_Change] :>
+<:;############################################################################### :>
+<: set sysref_src [get_property MODELPARAM_VALUE.C_Sysref_Source] :>
+<:;############################################################################### :>
+<: ;# Below are all the ADC Tile 0 values :>
+<: set adc0_slices [getIntValue "C_ADC0_Slices"] :>
+<: if {$adc0_slices == 1} { :>
+<:   set adc0_slices 2 :>
+<: } :>
+<: set adc0_on [getIntValue "C_ADC0_Enable"] :>
+<: set adc0_pll [get_property MODELPARAM_VALUE.C_ADC0_PLL_Enable] :>
+<: set adc0_pll_on [boolean2int $adc0_pll] :>
+<: set adc0_samp [getIntValue "C_ADC0_Sampling_Rate"] :>
+<: set adc0_dataclk [set_datapath_clk $adc0_samp 0 $adc0_slices] :>
+<: set adc0_refclk_freq [getIntValue "C_ADC0_Refclk_Freq"] :>
+<: set adc0_refclk_period [format %.3f [expr (1000.0/$adc0_refclk_freq)]] :>
+<: set adc0_outclk_freq [getIntValue "C_ADC0_Outclk_Freq"] :>
+<: set adc0_outclk_freq_noRounding [get_outclk_noRounding $adc0_samp $adc0_outclk_freq] :>
+<: set adc0_outclk_period [format %.3f [expr (1000.0/$adc0_outclk_freq)]] :>
+<: set adc0_refclk_freq_mult [expr round($adc0_refclk_freq*1000.0)] :>
+<: set adc0_sample_rate_mult [expr round($adc0_samp*1000000.0)] :>
+<: dict set adc_outclk_dict adc 0 outclk $adc0_outclk_period:>
+<: dict set tile_dict converter "adc" tile_num 0 on $adc0_on:>
+<: dict set adc_refclk_dict adc 0 refclk $adc0_refclk_period:>
+<: dict set adc_pll_dict adc 0 pll $adc0_pll:>
+<: dict set adc_refclk_freq_dict adc 0 refclk_freq $adc0_refclk_freq_mult:>
+<: dict set adc_sample_rate_dict adc 0 sample_rate $adc0_sample_rate_mult:>
+<: set adc0_fbdiv [getIntValue "C_ADC0_FBDIV"] :>
+<: set adc0_fbdiv_offset [expr {$adc0_fbdiv-2}] :>
+<: set adc0_outdiv [getIntValue "C_ADC0_Outdiv"] :>
+<: set adc0_outdiv_offset [expr {($adc0_outdiv/2.0)-2}] :>
+<: set adc0_coupling [getIntValue "C_ADC0_Link_Coupling"] :>
+<: set adc0_outclk_div [set_outclk_div $adc0_slices 1 $adc0_samp $adc0_outclk_freq] :>
+<: set adc0_vco [getIntValue "C_ADC0_Vco"] :>
+<: set adc0_multiSync [get_property MODELPARAM_VALUE.C_ADC0_Multi_Tile_Sync] :>
+<: set adc0_band [get_property MODELPARAM_VALUE.C_ADC0_Band] :>
+<: set adc0_refclk_div [get_property MODELPARAM_VALUE.C_ADC0_Refclk_Div] :>
+<: set adc0_clkSrc [get_property MODELPARAM_VALUE.C_ADC0_Clock_Source] :>
+<: set adc0_clkDist [get_property MODELPARAM_VALUE.C_ADC0_Clock_Dist] :>
+<: if {$ipType < 2} { :>
+<:   set adc0_over_2_5 0 :>
+<:   set adc0_ois_change 0 :>
+<: } else { :>
+<:   if {$vnc_ois_change} { :>
+<:     set adc0_over_2_5 1 :>
+<:     set adc0_ois_change 1 :>
+<:   } elseif {$vnc_fs2_change} { :>
+<:     set adc0_over_2_5 1 :>
+<:     set adc0_ois_change 0 :>
+<:   } else { :>
+<:     set adc0_over_2_5 0 :>
+<:     set adc0_ois_change 0 :>
+<:   } :>
+<: } :>
+<: ;# Below are all the ADC 0 Slice 0 values :>
+<: set adc00_en [get_property MODELPARAM_VALUE.C_ADC_Slice00_Enable] :>
+<: if {$adc00_en} { :>
+<:   set adc00_on 1 :>
+<: } else { :>
+<:   set adc00_on 0 :>
+<: } :>
+<: set adc00_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither00]] :>
+<: set adc00_data [getIntValue "C_ADC_Data_Type00"] :>
+<: set adc00_decim [getIntValue "C_ADC_Decimation_Mode00"] :>
+<: set adc00_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode00"] :>
+<: set adc00_chop [getIntValue "C_ADC_CalOpt_Mode00"] :>
+<: set adc00_mixer_type [getIntValue "C_ADC_Mixer_Type00"] :>
+<: set adc00_mixer [getIntValue "C_ADC_Mixer_Mode00"] :>
+<: set adc00_Data_Width [getIntValue "C_ADC_Data_Width00"] :>
+<: set adc00_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width00"] :>
+<: set adc00_nco_freq [getIntValue "C_ADC_NCO_Freq00"] :>
+<: set adc00_nco_fcw [get_freq_ctrl_word $adc00_nco_freq $adc0_samp $adc00_chop 0 $ipType] :>
+<: set adc00_nco_phase [getIntValue "C_ADC_NCO_Phase00"] :>
+<: set adc00_nco_phase_offset [get_phase_offset $adc00_nco_phase] :>
+<: set adc00_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature00] :>
+<: set adc00_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq00"] :>
+<: set adc00_axis_Width [expr (($adc00_Data_Width*16)-1)] :>
+<: set adc00_obs_axis_Width [expr (($adc00_Obs_Data_Width*16)-1)] :>
+<: set adc00_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq00"] :>
+<: set adc00_coarse_freq_with_chopping [get_coarse_freq $adc00_coarse_freq $adc00_mixer_type $adc00_chop $ipType] :>
+<: set adc00_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc00_data $adc00_Data_Width $adc00_decim $adc0_slices 0] :>
+<: set adc00_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc00_data $adc00_Obs_Data_Width $adc00_obs_decim $adc0_slices 0] :>
+<: set adc00_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_00]] :>
+<: set adc01_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_01]] :>
+<: set adc00_tdd_rts [getIntValue "C_ADC_TDD_RTS00"] :>
+<: set adc00_obs [getIntValue "C_ADC_OBS00"] :>
+<: if {$adc00_obs} { :>
+<:   set adc00_obs_int 1 :>
+<: } else { :>
+<:   set adc00_obs_int 0 :>
+<: } :>
+<: if {$adc00_fabric_freq > 0} { :>
+<:   set adc0_fabric_freq $adc00_fabric_freq :>
+<: } :>
+<: if {$adc00_obs_fabric_freq > 0} { :>
+<:   set adc0_obs_fabric_freq $adc00_obs_fabric_freq :>
+<: } :>
+<: set adc00_nyquist [getIntValue "C_ADC_Nyquist00"] :>
+<: set adc00_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal00"] :>
+<: dict set adc_dict adc 00 enable $adc00_en:>
+<: set printAXIS [printADCaxis 0 $adc00_mixer_type $adc00_data $adc0_slices] :>
+<: dict set adc_slice_configs adc 00 settings [dict create Enabled $adc00_on Data $adc00_data Decim $adc00_decim ObsDecim $adc00_obs_decim Mixer $adc00_mixer MixerType $adc00_mixer_type PrintAxis $printAXIS AxisWidth $adc00_axis_Width ObsAxisWidth $adc00_obs_axis_Width Nyquist $adc00_nyquist multi_sync $adc0_multiSync Bypass_BG_Cal $adc00_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 00 info [dict create Enabled $adc00_en pin 0_01] :>
+<: ;# Below are all the ADC 0 Slice 1 values :>
+<: set adc01_en [get_property MODELPARAM_VALUE.C_ADC_Slice01_Enable] :>
+<: if {$adc01_en} { :>
+<:   set adc01_on 1 :>
+<: } else { :>
+<:   set adc01_on 0 :>
+<: } :>
+<: set adc01_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither01]] :>
+<: set adc01_data [getIntValue "C_ADC_Data_Type01"] :>
+<: set adc01_decim [getIntValue "C_ADC_Decimation_Mode01"] :>
+<: set adc01_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode01"] :>
+<: set adc01_chop [getIntValue "C_ADC_CalOpt_Mode01"] :>
+<: set adc01_mixer_type [getIntValue "C_ADC_Mixer_Type01"] :>
+<: set adc01_mixer [getIntValue "C_ADC_Mixer_Mode01"] :>
+<: set adc01_Data_Width [getIntValue "C_ADC_Data_Width01"] :>
+<: set adc01_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width01"] :>
+<: set adc01_axis_Width [expr (($adc01_Data_Width*16)-1)] :>
+<: set adc01_obs_axis_Width [expr (($adc01_Obs_Data_Width*16)-1)] :>
+<: set adc01_nco_freq [getIntValue "C_ADC_NCO_Freq01"] :>
+<: set adc01_nco_fcw [get_freq_ctrl_word $adc01_nco_freq $adc0_samp $adc01_chop 0 $ipType] :>
+<: set adc01_nco_phase [getIntValue "C_ADC_NCO_Phase01"] :>
+<: set adc01_nco_phase_offset [get_phase_offset $adc01_nco_phase] :>
+<: set adc01_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature01] :>
+<: set adc01_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq01"] :>
+<: set adc01_coarse_freq_with_chopping [get_coarse_freq $adc01_coarse_freq $adc01_mixer_type $adc01_chop $ipType] :>
+<: set adc01_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc01_data $adc01_Data_Width $adc01_decim $adc0_slices 0] :>
+<: set adc01_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc01_data $adc01_Obs_Data_Width $adc01_obs_decim $adc0_slices 0] :>
+<: set adc01_tdd_rts [getIntValue "C_ADC_TDD_RTS01"] :>
+<: set adc01_obs [getIntValue "C_ADC_OBS01"] :>
+<: if {$adc01_obs} { :>
+<:   set adc01_obs_int 1 :>
+<: } else { :>
+<:   set adc01_obs_int 0 :>
+<: } :>
+<: if {$adc01_fabric_freq < $adc0_fabric_freq && $adc01_fabric_freq > 0 && ($adc01_on == 1 || $adc01_mixer_type != 3)} { :>
+<:   set adc0_fabric_freq $adc01_fabric_freq :>
+<: } :>
+<: if {$adc01_obs_fabric_freq < $adc0_obs_fabric_freq && $adc01_obs_fabric_freq > 0 && ($adc01_on == 1 || $adc01_mixer_type != 3)} { :>
+<:   set adc0_obs_fabric_freq $adc01_obs_fabric_freq :>
+<: } :>
+<: set adc01_nyquist [getIntValue "C_ADC_Nyquist01"] :>
+<: set adc01_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal01"] :>
+<: dict set adc_dict adc 01 enable $adc01_en:>
+<: set printAXIS [printADCaxis 1 $adc01_mixer_type $adc01_data $adc0_slices] :>
+<: dict set adc_slice_configs adc 01 settings [dict create Enabled $adc01_on Data $adc01_data Decim $adc01_decim ObsDecim $adc01_obs_decim Mixer $adc01_mixer MixerType $adc01_mixer_type PrintAxis $printAXIS AxisWidth $adc01_axis_Width ObsAxisWidth $adc01_obs_axis_Width Nyquist $adc01_nyquist multi_sync $adc0_multiSync Bypass_BG_Cal $adc01_bypass_bg_cal] :>
+<: ;# Below are all the ADC 0 Slice 2 values :>
+<: set adc02_en [get_property MODELPARAM_VALUE.C_ADC_Slice02_Enable] :>
+<: if {$adc02_en} { :>
+<:   set adc02_on 1 :>
+<: } else { :>
+<:   set adc02_on 0 :>
+<: } :>
+<: set adc02_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither02]] :>
+<: set adc02_data [getIntValue "C_ADC_Data_Type02"] :>
+<: set adc02_decim [getIntValue "C_ADC_Decimation_Mode02"] :>
+<: set adc02_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode02"] :>
+<: set adc02_chop [getIntValue "C_ADC_CalOpt_Mode02"] :>
+<: set adc02_mixer_type [getIntValue "C_ADC_Mixer_Type02"] :>
+<: set adc02_mixer [getIntValue "C_ADC_Mixer_Mode02"] :>
+<: set adc02_Data_Width [getIntValue "C_ADC_Data_Width02"] :>
+<: set adc02_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width02"] :>
+<: set adc02_axis_Width [expr (($adc02_Data_Width*16)-1)] :>
+<: set adc02_obs_axis_Width [expr (($adc02_Obs_Data_Width*16)-1)] :>
+<: set adc02_nco_freq [getIntValue "C_ADC_NCO_Freq02"] :>
+<: set adc02_nco_fcw [get_freq_ctrl_word $adc02_nco_freq $adc0_samp $adc02_chop 0 $ipType] :>
+<: set adc02_nco_phase [getIntValue "C_ADC_NCO_Phase02"] :>
+<: set adc02_nco_phase_offset [get_phase_offset $adc02_nco_phase] :>
+<: set adc02_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature02] :>
+<: set adc02_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq02"] :>
+<: set adc02_coarse_freq_with_chopping [get_coarse_freq $adc02_coarse_freq $adc02_mixer_type $adc02_chop $ipType] :>
+<: set adc02_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc02_data $adc02_Data_Width $adc02_decim $adc0_slices 0] :>
+<: set adc02_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc02_data $adc02_Obs_Data_Width $adc02_obs_decim $adc0_slices 0] :>
+<: set adc02_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_02]] :>
+<: set adc03_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_03]] :>
+<: set adc02_tdd_rts [getIntValue "C_ADC_TDD_RTS02"] :>
+<: set adc02_obs [getIntValue "C_ADC_OBS02"] :>
+<: if {$adc02_obs} { :>
+<:   set adc02_obs_int 1 :>
+<: } else { :>
+<:   set adc02_obs_int 0 :>
+<: } :>
+<: if {$adc02_fabric_freq < $adc0_fabric_freq && $adc02_fabric_freq > 0 && ($adc02_on == 1 || $adc02_mixer_type != 3)} { :>
+<:   set adc0_fabric_freq $adc02_fabric_freq :>
+<: } :>
+<: if {$adc02_obs_fabric_freq < $adc0_obs_fabric_freq && $adc02_obs_fabric_freq > 0 && ($adc02_on == 1 || $adc02_mixer_type != 3)} { :>
+<:   set adc0_obs_fabric_freq $adc02_obs_fabric_freq :>
+<: } :>
+<: set adc02_nyquist [getIntValue "C_ADC_Nyquist02"] :>
+<: set adc02_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal02"] :>
+<: dict set adc_dict adc 02 enable $adc02_en:>
+<: set printAXIS [printADCaxis 2 $adc02_mixer_type $adc02_data $adc0_slices] :>
+<: dict set adc_slice_configs adc 02 settings [dict create Enabled $adc02_on Data $adc02_data Decim $adc02_decim ObsDecim $adc02_obs_decim Mixer $adc02_mixer MixerType $adc02_mixer_type PrintAxis $printAXIS AxisWidth $adc02_axis_Width ObsAxisWidth $adc02_obs_axis_Width Nyquist $adc02_nyquist multi_sync $adc0_multiSync Bypass_BG_Cal $adc02_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 02 info [dict create Enabled $adc02_en pin 0_23] :>
+<: ;# Below are all the ADC 0 Slice 2 values :>
+<: set adc03_en [get_property MODELPARAM_VALUE.C_ADC_Slice03_Enable] :>
+<: if {$adc03_en} { :>
+<:   set adc03_on 1 :>
+<: } else { :>
+<:   set adc03_on 0 :>
+<: } :>
+<: set adc03_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither03]] :>
+<: set adc03_data [getIntValue "C_ADC_Data_Type03"] :>
+<: set adc03_decim [getIntValue "C_ADC_Decimation_Mode03"] :>
+<: set adc03_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode03"] :>
+<: set adc03_chop [getIntValue "C_ADC_CalOpt_Mode03"] :>
+<: set adc03_mixer_type [getIntValue "C_ADC_Mixer_Type03"] :>
+<: set adc03_mixer [getIntValue "C_ADC_Mixer_Mode03"] :>
+<: set adc03_Data_Width [getIntValue "C_ADC_Data_Width03"] :>
+<: set adc03_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width03"] :>
+<: set adc03_axis_Width [expr (($adc03_Data_Width*16)-1)] :>
+<: set adc03_obs_axis_Width [expr (($adc03_Obs_Data_Width*16)-1)] :>
+<: set adc03_nco_freq [getIntValue "C_ADC_NCO_Freq03"] :>
+<: set adc03_nco_fcw [get_freq_ctrl_word $adc03_nco_freq $adc0_samp $adc03_chop 0 $ipType] :>
+<: set adc03_nco_phase [getIntValue "C_ADC_NCO_Phase03"] :>
+<: set adc03_nco_phase_offset [get_phase_offset $adc03_nco_phase] :>
+<: set adc03_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature03] :>
+<: set adc03_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq03"] :>
+<: set adc03_coarse_freq_with_chopping [get_coarse_freq $adc03_coarse_freq $adc03_mixer_type $adc03_chop $ipType] :>
+<: set adc03_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc03_data $adc03_Data_Width $adc03_decim $adc0_slices 0] :>
+<: set adc03_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc0_samp $adc03_data $adc03_Obs_Data_Width $adc03_obs_decim $adc0_slices 0] :>
+<: set adc03_tdd_rts [getIntValue "C_ADC_TDD_RTS03"] :>
+<: set adc03_obs [getIntValue "C_ADC_OBS03"] :>
+<: if {$adc03_obs} { :>
+<:   set adc03_obs_int 1 :>
+<: } else { :>
+<:   set adc03_obs_int 0 :>
+<: } :>
+<: if {$adc03_fabric_freq < $adc0_fabric_freq && $adc03_fabric_freq > 0 && ($adc03_on == 1 || $adc03_mixer_type != 3)} { :>
+<:   set adc0_fabric_freq $adc03_fabric_freq :>
+<: } :>
+<: if {$adc03_obs_fabric_freq < $adc0_obs_fabric_freq && $adc03_obs_fabric_freq > 0 && ($adc03_on == 1 || $adc03_mixer_type != 3)} { :>
+<:   set adc0_obs_fabric_freq $adc03_obs_fabric_freq :>
+<: } :>
+<: set adc03_nyquist [getIntValue "C_ADC_Nyquist03"] :>
+<: set adc03_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal03"] :>
+<: dict set adc_dict adc 03 enable $adc03_en:>
+<: set printAXIS [printADCaxis 3 $adc03_mixer_type $adc03_data $adc0_slices] :>
+<: dict set adc_slice_configs adc 03 settings [dict create Enabled $adc03_on Data $adc03_data Decim $adc03_decim ObsDecim $adc03_obs_decim Mixer $adc03_mixer MixerType $adc03_mixer_type PrintAxis $printAXIS AxisWidth $adc03_axis_Width ObsAxisWidth $adc03_obs_axis_Width Nyquist $adc03_nyquist multi_sync $adc0_multiSync Bypass_BG_Cal $adc03_bypass_bg_cal] :>
+<: set adc0_axis_aclk_freq [getIntValue "C_ADC0_Fabric_Freq"] :>
+<: set adc0_axis_aclk_period [format %.3f [expr (1000/$adc0_axis_aclk_freq)]] :>
+<: dict set adc_axis_dict adc 0 axis_aclk $adc0_axis_aclk_period:>
+<: dict set adc_tile_data_for_tile_config adc 0 settings [dict create fbdiv $adc0_fbdiv_offset outdiv $adc0_outdiv pll $adc0_pll fabric_freq $adc0_fabric_freq obs_fabric_freq $adc0_obs_fabric_freq en0 $adc00_en en1 $adc01_en en2 $adc02_en en3 $adc03_en outclkdiv $adc0_outclk_div dataclk $adc0_dataclk vco $adc0_vco multi_sync $adc0_multiSync band $adc0_band refclk_div $adc0_refclk_div outclk_freq $adc0_outclk_freq_noRounding sliceSum $adc0_slices clkSrc $adc0_clkSrc clkDist $adc0_clkDist adc_over_2_5 $adc0_over_2_5 adc_ois_change $adc0_ois_change] :>
+<: dict set adc_slice_data_for_tile_config adc 0 slice 0 settings [dict create  on $adc00_en Data_Width $adc00_Data_Width decim $adc00_decim Obs_Data_Width $adc00_Obs_Data_Width obs_decim $adc00_obs_decim data $adc00_data mixer_type $adc00_mixer_type mixer $adc00_mixer neg_quad $adc00_neg_quad nco_fcw $adc00_nco_fcw nco_phase_offset $adc00_nco_phase_offset coarse_mixer_freq $adc00_coarse_freq_with_chopping chopping $adc00_chop nyquist $adc00_nyquist coupling $adc0_coupling dither $adc00_dither ll_mode $adc00_ll_mode tdd_rts $adc00_tdd_rts obs $adc00_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 0 slice 1 settings [dict create  on $adc01_en Data_Width $adc01_Data_Width decim $adc01_decim Obs_Data_Width $adc01_Obs_Data_Width obs_decim $adc01_obs_decim data $adc01_data mixer_type $adc01_mixer_type mixer $adc01_mixer neg_quad $adc01_neg_quad nco_fcw $adc01_nco_fcw nco_phase_offset $adc01_nco_phase_offset coarse_mixer_freq $adc01_coarse_freq_with_chopping chopping $adc01_chop nyquist $adc01_nyquist coupling $adc0_coupling dither $adc01_dither ll_mode $adc01_ll_mode tdd_rts $adc01_tdd_rts obs $adc01_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 0 slice 2 settings [dict create  on $adc02_en Data_Width $adc02_Data_Width decim $adc02_decim Obs_Data_Width $adc02_Obs_Data_Width obs_decim $adc02_obs_decim data $adc02_data mixer_type $adc02_mixer_type mixer $adc02_mixer neg_quad $adc02_neg_quad nco_fcw $adc02_nco_fcw nco_phase_offset $adc02_nco_phase_offset coarse_mixer_freq $adc02_coarse_freq_with_chopping chopping $adc02_chop nyquist $adc02_nyquist coupling $adc0_coupling dither $adc02_dither ll_mode $adc02_ll_mode tdd_rts $adc02_tdd_rts obs $adc02_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 0 slice 3 settings [dict create  on $adc03_en Data_Width $adc03_Data_Width decim $adc03_decim Obs_Data_Width $adc03_Obs_Data_Width obs_decim $adc03_obs_decim data $adc03_data mixer_type $adc03_mixer_type mixer $adc03_mixer neg_quad $adc03_neg_quad nco_fcw $adc03_nco_fcw nco_phase_offset $adc03_nco_phase_offset coarse_mixer_freq $adc03_coarse_freq_with_chopping chopping $adc03_chop nyquist $adc03_nyquist coupling $adc0_coupling dither $adc03_dither ll_mode $adc03_ll_mode tdd_rts $adc03_tdd_rts obs $adc03_obs_int] :>
+<: set ADC0_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$adc0_samp)] :>
+<: set ADC0_XPA_NUM_ADCS [get_active_slice $adc00_on $adc01_on $adc02_on $adc03_on $adc0_slices] :>
+<: if {$ipType < 2} { :>
+<:   if {$adc0_pll_on == 1} { :>
+<:     set ADC0_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set ADC0_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$adc0_pll_on == 1} { :>
+<:     set ADC0_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$adc0_clkSrc == 0} { :>
+<:       set ADC0_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set ADC0_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set adc00_ddc [set_ddc 0 $adc00_mixer_type $adc0_slices] :>
+<: set adc01_ddc [set_ddc 1 $adc01_mixer_type $adc0_slices] :>
+<: set adc02_ddc [set_ddc 2 $adc02_mixer_type $adc0_slices] :>
+<: set adc03_ddc [set_ddc 3 $adc03_mixer_type $adc0_slices] :>
+<: set ADC0_XPA_NUM_DDCS [expr ($adc00_ddc + $adc01_ddc + $adc02_ddc + $adc03_ddc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$ADC0_XPA_NUM_ADCS != 0} { :>
+<:     set ADC0_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set ADC0_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$adc00_mixer_type == 2 || $adc01_mixer_type == 2 || $adc02_mixer_type == 2 || $adc03_mixer_type == 2} { :>
+<:     set ADC0_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC0_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set adc_power_param adc 0 param [dict create XPA_SAMPLE_RATE_MSPS $ADC0_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC0_XPA_NUM_ADCS XPA_PLL_USED $ADC0_XPA_PLL_USED XPA_NUM_DDCS $ADC0_XPA_NUM_DDCS XPA_CFG0 $ADC0_XPA_CFG0 XPA_CFG1 $ADC0_XPA_CFG1] :>
+<: } else { :>
+<:   set ADC0_XPA_CFG0 [get_xpa_cfg0 $adc00_decim $adc01_decim $adc02_decim $adc03_decim $adc00_en $adc01_en $adc02_en $adc03_en]:>
+<:   if {$adc00_mixer_type == 2 || $adc01_mixer_type == 2 || $adc02_mixer_type == 2 || $adc03_mixer_type == 2} { :>
+<:     set ADC0_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC0_XPA_CFG1 0 :>
+<:   } :>
+<:   set ADC0_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set adc_power_param adc 0 param [dict create XPA_SAMPLE_RATE_MSPS $ADC0_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC0_XPA_NUM_ADCS XPA_PLL_USED $ADC0_XPA_PLL_USED XPA_NUM_DDCS $ADC0_XPA_NUM_DDCS XPA_CFG0 $ADC0_XPA_CFG0 XPA_CFG1 $ADC0_XPA_CFG1 XPA_ACTIVE_DUTYCYCLE $ADC0_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Below are all the ADC Tile 1 values :>
+<: set adc1_slices [getIntValue "C_ADC1_Slices"] :>
+<: if {$adc1_slices == 1} { :>
+<:   set adc1_slices 2 :>
+<: } :>
+<: set adc1_on [getIntValue "C_ADC1_Enable"] :>
+<: set adc1_pll [get_property MODELPARAM_VALUE.C_ADC1_PLL_Enable] :>
+<: if {$adc1_pll} { :>
+<:   set adc1_pll_on 1 :>
+<: } else { :>
+<:   set adc1_pll_on 0 :>
+<: } :>
+<: set adc1_samp [getIntValue "C_ADC1_Sampling_Rate"] :>
+<: set adc1_dataclk [set_datapath_clk $adc1_samp 0 $adc1_slices] :>
+<: set adc1_refclk_freq [getIntValue "C_ADC1_Refclk_Freq"] :>
+<: set adc1_refclk_period [format %.3f [expr (1000.0/$adc1_refclk_freq)]] :>
+<: set adc1_outclk_freq [getIntValue "C_ADC1_Outclk_Freq"] :>
+<: set adc1_outclk_freq_noRounding [get_outclk_noRounding $adc1_samp $adc1_outclk_freq] :>
+<: set adc1_outclk_period [format %.3f [expr (1000.0/$adc1_outclk_freq)]] :>
+<: set adc1_refclk_freq_mult [expr round($adc1_refclk_freq*1000.0)] :>
+<: set adc1_sample_rate_mult [expr round($adc1_samp*1000000.0)] :>
+<: dict set adc_outclk_dict adc 1 outclk $adc1_outclk_period:>
+<: if {$adc_tiles > 1} { :>
+<: dict set tile_dict converter "adc" tile_num 1 on $adc1_on:>
+<: dict set adc_refclk_dict adc 1 refclk $adc1_refclk_period:>
+<: dict set adc_pll_dict adc 1 pll $adc1_pll:>
+<: dict set adc_refclk_freq_dict adc 1 refclk_freq $adc1_refclk_freq_mult:>
+<: dict set adc_sample_rate_dict adc 1 sample_rate $adc1_sample_rate_mult:>
+<: } :>
+<: set adc1_fbdiv [getIntValue "C_ADC1_FBDIV"] :>
+<: set adc1_fbdiv_offset [expr {$adc1_fbdiv-2}] :>
+<: set adc1_outdiv [getIntValue "C_ADC1_Outdiv"] :>
+<: set adc1_outdiv_offset [expr {($adc1_outdiv/2.0)-2}] :>
+<: set adc1_coupling [getIntValue "C_ADC1_Link_Coupling"] :>
+<: set adc1_outclk_div [set_outclk_div $adc1_slices 1 $adc1_samp $adc1_outclk_freq] :>
+<: set adc1_vco [getIntValue "C_ADC1_Vco"] :>
+<: set adc1_multiSync [get_property MODELPARAM_VALUE.C_ADC1_Multi_Tile_Sync] :>
+<: set adc1_band [get_property MODELPARAM_VALUE.C_ADC1_Band] :>
+<: set adc1_refclk_div [get_property MODELPARAM_VALUE.C_ADC1_Refclk_Div] :>
+<: set adc1_clkSrc [get_property MODELPARAM_VALUE.C_ADC1_Clock_Source] :>
+<: set adc1_clkDist [get_property MODELPARAM_VALUE.C_ADC1_Clock_Dist] :>
+<: if {$ipType < 2} { :>
+<:   set adc1_over_2_5 0 :>
+<:   set adc1_ois_change 0 :>
+<: } else { :>
+<:   if {$vnc_ois_change} { :>
+<:     set adc1_over_2_5 1 :>
+<:     set adc1_ois_change 1 :>
+<:   } elseif {$vnc_fs2_change} { :>
+<:     set adc1_over_2_5 1 :>
+<:     set adc1_ois_change 0 :>
+<:   } else { :>
+<:     set adc1_over_2_5 0 :>
+<:     set adc1_ois_change 0 :>
+<:   } :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 0 values :>
+<: set adc10_en [get_property MODELPARAM_VALUE.C_ADC_Slice10_Enable] :>
+<: if {$adc10_en} { :>
+<:   set adc10_on 1 :>
+<: } else { :>
+<:   set adc10_on 0 :>
+<: } :>
+<: set adc10_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither10]] :>
+<: set adc10_data [getIntValue "C_ADC_Data_Type10"] :>
+<: set adc10_decim [getIntValue "C_ADC_Decimation_Mode10"] :>
+<: set adc10_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode10"] :>
+<: set adc10_chop [getIntValue "C_ADC_CalOpt_Mode10"] :>
+<: set adc10_mixer_type [getIntValue "C_ADC_Mixer_Type10"] :>
+<: set adc10_mixer [getIntValue "C_ADC_Mixer_Mode10"] :>
+<: set adc10_Data_Width [getIntValue "C_ADC_Data_Width10"] :>
+<: set adc10_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width10"] :>
+<: set adc10_axis_Width [expr (($adc10_Data_Width*16)-1)] :>
+<: set adc10_obs_axis_Width [expr (($adc10_Obs_Data_Width*16)-1)] :>
+<: set adc10_nco_freq [getIntValue "C_ADC_NCO_Freq10"] :>
+<: set adc10_nco_fcw [get_freq_ctrl_word $adc10_nco_freq $adc1_samp $adc10_chop 0 $ipType] :>
+<: set adc10_nco_phase [getIntValue "C_ADC_NCO_Phase10"] :>
+<: set adc10_nco_phase_offset [get_phase_offset $adc10_nco_phase] :>
+<: set adc10_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature10] :>
+<: set adc10_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq10"] :>
+<: set adc10_coarse_freq_with_chopping [get_coarse_freq $adc10_coarse_freq $adc10_mixer_type $adc10_chop $ipType] :>
+<: set adc10_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc10_data $adc10_Data_Width $adc10_decim $adc1_slices 0] :>
+<: set adc10_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc10_data $adc10_Obs_Data_Width $adc10_obs_decim $adc1_slices 0] :>
+<: set adc10_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_10]] :>
+<: set adc11_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_11]] :>
+<: set adc10_tdd_rts [getIntValue "C_ADC_TDD_RTS10"] :>
+<: set adc10_obs [getIntValue "C_ADC_OBS10"] :>
+<: if {$adc10_obs} { :>
+<:   set adc10_obs_int 1 :>
+<: } else { :>
+<:   set adc10_obs_int 0 :>
+<: } :>
+<: if {$adc10_fabric_freq > 0} { :>
+<:   set adc1_fabric_freq $adc10_fabric_freq :>
+<: } :>
+<: if {$adc10_obs_fabric_freq > 0} { :>
+<:   set adc1_obs_fabric_freq $adc10_obs_fabric_freq :>
+<: } :>
+<: set adc10_nyquist [getIntValue "C_ADC_Nyquist10"] :>
+<: set adc10_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal10"] :>
+<: dict set adc_dict adc 10 enable $adc10_en:>
+<: set printAXIS [printADCaxis 0 $adc10_mixer_type $adc10_data $adc1_slices] :>
+<: dict set adc_slice_configs adc 10 settings [dict create Enabled $adc10_on Data $adc10_data Decim $adc10_decim ObsDecim $adc10_obs_decim Mixer $adc10_mixer MixerType $adc10_mixer_type PrintAxis $printAXIS AxisWidth $adc10_axis_Width ObsAxisWidth $adc10_obs_axis_Width Nyquist $adc10_nyquist multi_sync $adc1_multiSync Bypass_BG_Cal $adc10_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 10 info [dict create Enabled $adc10_en pin 1_01] :>
+<: ;# Below are all the ADC 1 Slice 1 values :>
+<: set adc11_en [get_property MODELPARAM_VALUE.C_ADC_Slice11_Enable] :>
+<: if {$adc11_en} { :>
+<:   set adc11_on 1 :>
+<: } else { :>
+<:   set adc11_on 0 :>
+<: } :>
+<: set adc11_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither11]] :>
+<: set adc11_data [getIntValue "C_ADC_Data_Type11"] :>
+<: set adc11_decim [getIntValue "C_ADC_Decimation_Mode11"] :>
+<: set adc11_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode11"] :>
+<: set adc11_chop [getIntValue "C_ADC_CalOpt_Mode11"] :>
+<: set adc11_mixer_type [getIntValue "C_ADC_Mixer_Type11"] :>
+<: set adc11_mixer [getIntValue "C_ADC_Mixer_Mode11"] :>
+<: set adc11_Data_Width [getIntValue "C_ADC_Data_Width11"] :>
+<: set adc11_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width11"] :>
+<: set adc11_axis_Width [expr (($adc11_Data_Width*16)-1)] :>
+<: set adc11_obs_axis_Width [expr (($adc11_Obs_Data_Width*16)-1)] :>
+<: set adc11_nco_freq [getIntValue "C_ADC_NCO_Freq11"] :>
+<: set adc11_nco_fcw [get_freq_ctrl_word $adc11_nco_freq $adc1_samp $adc11_chop 0 $ipType] :>
+<: set adc11_nco_phase [getIntValue "C_ADC_NCO_Phase11"] :>
+<: set adc11_nco_phase_offset [get_phase_offset $adc11_nco_phase] :>
+<: set adc11_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature11] :>
+<: set adc11_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq11"] :>
+<: set adc11_coarse_freq_with_chopping [get_coarse_freq $adc11_coarse_freq $adc11_mixer_type $adc11_chop $ipType] :>
+<: set adc11_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc11_data $adc11_Data_Width $adc11_decim $adc1_slices 0] :>
+<: set adc11_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc11_data $adc11_Obs_Data_Width $adc11_obs_decim $adc1_slices 0] :>
+<: set adc11_tdd_rts [getIntValue "C_ADC_TDD_RTS11"] :>
+<: set adc11_obs [getIntValue "C_ADC_OBS11"] :>
+<: if {$adc11_obs} { :>
+<:   set adc11_obs_int 1 :>
+<: } else { :>
+<:   set adc11_obs_int 0 :>
+<: } :>
+<: if {$adc11_fabric_freq < $adc1_fabric_freq && $adc11_fabric_freq > 0 && ($adc11_on == 1 || $adc11_mixer_type != 3)} { :>
+<:   set adc1_fabric_freq $adc11_fabric_freq :>
+<: } :>
+<: if {$adc11_obs_fabric_freq < $adc1_obs_fabric_freq && $adc11_obs_fabric_freq > 0 && ($adc11_on == 1 || $adc11_mixer_type != 3)} { :>
+<:   set adc1_obs_fabric_freq $adc11_obs_fabric_freq :>
+<: } :>
+<: set adc11_nyquist [getIntValue "C_ADC_Nyquist11"] :>
+<: set adc11_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal11"] :>
+<: dict set adc_dict adc 11 enable $adc11_en:>
+<: set printAXIS [printADCaxis 1 $adc11_mixer_type $adc11_data $adc1_slices] :>
+<: dict set adc_slice_configs adc 11 settings [dict create Enabled $adc11_on Data $adc11_data Decim $adc11_decim ObsDecim $adc11_obs_decim Mixer $adc11_mixer MixerType $adc11_mixer_type PrintAxis $printAXIS AxisWidth $adc11_axis_Width ObsAxisWidth $adc11_obs_axis_Width Nyquist $adc11_nyquist multi_sync $adc1_multiSync Bypass_BG_Cal $adc11_bypass_bg_cal] :>
+<: ;# Below are all the ADC 1 Slice 2 values :>
+<: set adc12_en [get_property MODELPARAM_VALUE.C_ADC_Slice12_Enable] :>
+<: if {$adc12_en} { :>
+<:   set adc12_on 1 :>
+<: } else { :>
+<:   set adc12_on 0 :>
+<: } :>
+<: set adc12_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither12]] :>
+<: set adc12_data [getIntValue "C_ADC_Data_Type12"] :>
+<: set adc12_decim [getIntValue "C_ADC_Decimation_Mode12"] :>
+<: set adc12_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode12"] :>
+<: set adc12_chop [getIntValue "C_ADC_CalOpt_Mode12"] :>
+<: set adc12_mixer_type [getIntValue "C_ADC_Mixer_Type12"] :>
+<: set adc12_mixer [getIntValue "C_ADC_Mixer_Mode12"] :>
+<: set adc12_Data_Width [getIntValue "C_ADC_Data_Width12"] :>
+<: set adc12_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width12"] :>
+<: set adc12_axis_Width [expr (($adc12_Data_Width*16)-1)] :>
+<: set adc12_obs_axis_Width [expr (($adc12_Obs_Data_Width*16)-1)] :>
+<: set adc12_nco_freq [getIntValue "C_ADC_NCO_Freq12"] :>
+<: set adc12_nco_fcw [get_freq_ctrl_word $adc12_nco_freq $adc1_samp $adc12_chop 0 $ipType] :>
+<: set adc12_nco_phase [getIntValue "C_ADC_NCO_Phase12"] :>
+<: set adc12_nco_phase_offset [get_phase_offset $adc12_nco_phase] :>
+<: set adc12_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature12] :>
+<: set adc12_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq12"] :>
+<: set adc12_coarse_freq_with_chopping [get_coarse_freq $adc12_coarse_freq $adc12_mixer_type $adc12_chop $ipType] :>
+<: set adc12_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc12_data $adc12_Data_Width $adc12_decim $adc1_slices 0] :>
+<: set adc12_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc12_data $adc12_Obs_Data_Width $adc12_obs_decim $adc1_slices 0] :>
+<: set adc12_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_12]] :>
+<: set adc13_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_13]] :>
+<: set adc12_tdd_rts [getIntValue "C_ADC_TDD_RTS12"] :>
+<: set adc12_obs [getIntValue "C_ADC_OBS12"] :>
+<: if {$adc12_obs} { :>
+<:   set adc12_obs_int 1 :>
+<: } else { :>
+<:   set adc12_obs_int 0 :>
+<: } :>
+<: if {$adc12_fabric_freq < $adc1_fabric_freq && $adc12_fabric_freq > 0 && ($adc12_on == 1 || $adc12_mixer_type != 3)} { :>
+<:   set adc1_fabric_freq $adc12_fabric_freq :>
+<: } :>
+<: if {$adc12_obs_fabric_freq < $adc1_obs_fabric_freq && $adc12_obs_fabric_freq > 0 && ($adc12_on == 1 || $adc12_mixer_type != 3)} { :>
+<:   set adc1_obs_fabric_freq $adc12_obs_fabric_freq :>
+<: } :>
+<: set adc12_nyquist [getIntValue "C_ADC_Nyquist12"] :>
+<: set adc12_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal12"] :>
+<: dict set adc_dict adc 12 enable $adc12_en:>
+<: set printAXIS [printADCaxis 2 $adc12_mixer_type $adc12_data $adc1_slices] :>
+<: dict set adc_slice_configs adc 12 settings [dict create Enabled $adc12_on Data $adc12_data Decim $adc12_decim ObsDecim $adc12_obs_decim Mixer $adc12_mixer MixerType $adc12_mixer_type PrintAxis $printAXIS AxisWidth $adc12_axis_Width ObsAxisWidth $adc12_obs_axis_Width Nyquist $adc12_nyquist multi_sync $adc1_multiSync Bypass_BG_Cal $adc12_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 12 info [dict create Enabled $adc12_en pin 1_23] :>
+<: ;# Below are all the ADC 1 Slice 2 values :>
+<: set adc13_en [get_property MODELPARAM_VALUE.C_ADC_Slice13_Enable] :>
+<: if {$adc13_en} { :>
+<:   set adc13_on 1 :>
+<: } else { :>
+<:   set adc13_on 0 :>
+<: } :>
+<: set adc13_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither13]] :>
+<: set adc13_data [getIntValue "C_ADC_Data_Type13"] :>
+<: set adc13_decim [getIntValue "C_ADC_Decimation_Mode13"] :>
+<: set adc13_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode13"] :>
+<: set adc13_chop [getIntValue "C_ADC_CalOpt_Mode13"] :>
+<: set adc13_mixer_type [getIntValue "C_ADC_Mixer_Type13"] :>
+<: set adc13_mixer [getIntValue "C_ADC_Mixer_Mode13"] :>
+<: set adc13_Data_Width [getIntValue "C_ADC_Data_Width13"] :>
+<: set adc13_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width13"] :>
+<: set adc13_axis_Width [expr (($adc13_Data_Width*16)-1)] :>
+<: set adc13_obs_axis_Width [expr (($adc13_Obs_Data_Width*16)-1)] :>
+<: set adc13_nco_freq [getIntValue "C_ADC_NCO_Freq13"] :>
+<: set adc13_nco_fcw [get_freq_ctrl_word $adc13_nco_freq $adc1_samp $adc13_chop 0 $ipType] :>
+<: set adc13_nco_phase [getIntValue "C_ADC_NCO_Phase13"] :>
+<: set adc13_nco_phase_offset [get_phase_offset $adc13_nco_phase] :>
+<: set adc13_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature13] :>
+<: set adc13_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq13"] :>
+<: set adc13_coarse_freq_with_chopping [get_coarse_freq $adc13_coarse_freq $adc13_mixer_type $adc13_chop $ipType] :>
+<: set adc13_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc13_data $adc13_Data_Width $adc13_decim $adc1_slices 0] :>
+<: set adc13_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc1_samp $adc13_data $adc13_Obs_Data_Width $adc13_obs_decim $adc1_slices 0] :>
+<: set adc13_tdd_rts [getIntValue "C_ADC_TDD_RTS13"] :>
+<: set adc13_obs [getIntValue "C_ADC_OBS13"] :>
+<: if {$adc13_obs} { :>
+<:   set adc13_obs_int 1 :>
+<: } else { :>
+<:   set adc13_obs_int 0 :>
+<: } :>
+<: if {$adc13_fabric_freq < $adc1_fabric_freq && $adc13_fabric_freq > 0 && ($adc13_on == 1 || $adc13_mixer_type != 3)} { :>
+<:   set adc1_fabric_freq $adc13_fabric_freq :>
+<: } :>
+<: if {$adc13_obs_fabric_freq < $adc1_obs_fabric_freq && $adc13_obs_fabric_freq > 0 && ($adc13_on == 1 || $adc13_mixer_type != 3)} { :>
+<:   set adc1_obs_fabric_freq $adc13_obs_fabric_freq :>
+<: } :>
+<: set adc13_nyquist [getIntValue "C_ADC_Nyquist13"] :>
+<: set adc13_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal13"] :>
+<: dict set adc_dict adc 13 enable $adc13_en:>
+<: set printAXIS [printADCaxis 3 $adc13_mixer_type $adc13_data $adc1_slices] :>
+<: dict set adc_slice_configs adc 13 settings [dict create Enabled $adc13_on Data $adc13_data Decim $adc13_decim ObsDecim $adc13_obs_decim Mixer $adc13_mixer MixerType $adc13_mixer_type PrintAxis $printAXIS AxisWidth $adc13_axis_Width ObsAxisWidth $adc13_obs_axis_Width Nyquist $adc13_nyquist multi_sync $adc1_multiSync Bypass_BG_Cal $adc13_bypass_bg_cal] :>
+<: set adc1_axis_aclk_freq [getIntValue "C_ADC1_Fabric_Freq"] :>
+<: set adc1_axis_aclk_period [format %.3f [expr (1000/$adc1_axis_aclk_freq)]] :>
+<: dict set adc_axis_dict adc 1 axis_aclk $adc1_axis_aclk_period:>
+<: dict set adc_tile_data_for_tile_config adc 1 settings [dict create fbdiv $adc1_fbdiv_offset outdiv $adc1_outdiv pll $adc1_pll fabric_freq $adc1_fabric_freq en0 $adc10_en en1 $adc11_en en2 $adc12_en en3 $adc13_en outclkdiv $adc1_outclk_div dataclk $adc1_dataclk vco $adc1_vco multi_sync $adc1_multiSync band $adc1_band refclk_div $adc1_refclk_div outclk_freq $adc1_outclk_freq_noRounding sliceSum $adc1_slices clkSrc $adc1_clkSrc clkDist $adc1_clkDist adc_over_2_5 $adc1_over_2_5 adc_ois_change $adc1_ois_change] :>
+<: dict set adc_slice_data_for_tile_config adc 1 slice 0 settings [dict create on $adc10_en Data_Width $adc10_Data_Width decim $adc10_decim Obs_Data_Width $adc10_Obs_Data_Width obs_decim $adc10_obs_decim data $adc10_data mixer_type $adc10_mixer_type mixer $adc10_mixer neg_quad $adc10_neg_quad nco_fcw $adc10_nco_fcw nco_phase_offset $adc10_nco_phase_offset coarse_mixer_freq $adc10_coarse_freq_with_chopping chopping $adc10_chop nyquist $adc10_nyquist coupling $adc1_coupling dither $adc10_dither ll_mode $adc10_ll_mode tdd_rts $adc10_tdd_rts obs $adc10_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 1 slice 1 settings [dict create on $adc11_en Data_Width $adc11_Data_Width decim $adc11_decim Obs_Data_Width $adc11_Obs_Data_Width obs_decim $adc11_obs_decim data $adc11_data mixer_type $adc11_mixer_type mixer $adc11_mixer neg_quad $adc11_neg_quad nco_fcw $adc11_nco_fcw nco_phase_offset $adc11_nco_phase_offset coarse_mixer_freq $adc11_coarse_freq_with_chopping chopping $adc11_chop nyquist $adc11_nyquist coupling $adc1_coupling dither $adc11_dither ll_mode $adc11_ll_mode tdd_rts $adc11_tdd_rts obs $adc11_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 1 slice 2 settings [dict create on $adc12_en Data_Width $adc12_Data_Width decim $adc12_decim Obs_Data_Width $adc12_Obs_Data_Width obs_decim $adc12_obs_decim data $adc12_data mixer_type $adc12_mixer_type mixer $adc12_mixer neg_quad $adc12_neg_quad nco_fcw $adc12_nco_fcw nco_phase_offset $adc12_nco_phase_offset coarse_mixer_freq $adc12_coarse_freq_with_chopping chopping $adc12_chop nyquist $adc12_nyquist coupling $adc1_coupling dither $adc12_dither ll_mode $adc12_ll_mode tdd_rts $adc12_tdd_rts obs $adc12_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 1 slice 3 settings [dict create on $adc13_en Data_Width $adc13_Data_Width decim $adc13_decim Obs_Data_Width $adc13_Obs_Data_Width obs_decim $adc13_obs_decim data $adc13_data mixer_type $adc13_mixer_type mixer $adc13_mixer neg_quad $adc13_neg_quad nco_fcw $adc13_nco_fcw nco_phase_offset $adc13_nco_phase_offset coarse_mixer_freq $adc13_coarse_freq_with_chopping chopping $adc13_chop nyquist $adc13_nyquist coupling $adc1_coupling dither $adc13_dither ll_mode $adc13_ll_mode tdd_rts $adc13_tdd_rts obs $adc13_obs_int] :>
+<: set ADC1_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$adc1_samp)] :>
+<: set ADC1_XPA_NUM_ADCS [get_active_slice $adc10_on $adc11_on $adc12_on $adc13_on $adc1_slices] :>
+<: if {$ipType < 2} { :>
+<:   if {$adc1_pll_on == 1} { :>
+<:     set ADC1_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set ADC1_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$adc1_pll_on == 1} { :>
+<:     set ADC1_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$adc1_clkSrc == 1} { :>
+<:       set ADC1_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set ADC1_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set adc10_ddc [set_ddc 0 $adc10_mixer_type $adc1_slices] :>
+<: set adc11_ddc [set_ddc 1 $adc11_mixer_type $adc1_slices] :>
+<: set adc12_ddc [set_ddc 2 $adc12_mixer_type $adc1_slices] :>
+<: set adc13_ddc [set_ddc 3 $adc13_mixer_type $adc1_slices] :>
+<: set ADC1_XPA_NUM_DDCS [expr ($adc10_ddc + $adc11_ddc + $adc12_ddc + $adc13_ddc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$ADC1_XPA_NUM_ADCS != 0} { :>
+<:   set ADC1_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set ADC1_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$adc10_mixer_type == 2 || $adc11_mixer_type == 2 || $adc12_mixer_type == 2 || $adc13_mixer_type == 2} { :>
+<:     set ADC1_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC1_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set adc_power_param adc 1 param [dict create XPA_SAMPLE_RATE_MSPS $ADC1_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC1_XPA_NUM_ADCS XPA_PLL_USED $ADC1_XPA_PLL_USED XPA_NUM_DDCS $ADC1_XPA_NUM_DDCS XPA_CFG0 $ADC1_XPA_CFG0 XPA_CFG1 $ADC1_XPA_CFG1] :>
+<: } else { :>
+<:   set ADC1_XPA_CFG0 [get_xpa_cfg0 $adc10_decim $adc11_decim $adc12_decim $adc13_decim $adc10_en $adc11_en $adc12_en $adc13_en]:>
+<:   if {$adc10_mixer_type == 2 || $adc11_mixer_type == 2 || $adc12_mixer_type == 2 || $adc13_mixer_type == 2} { :>
+<:     set ADC1_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC1_XPA_CFG1 0 :>
+<:   } :>
+<:   set ADC1_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set adc_power_param adc 1 param [dict create XPA_SAMPLE_RATE_MSPS $ADC1_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC1_XPA_NUM_ADCS XPA_PLL_USED $ADC1_XPA_PLL_USED XPA_NUM_DDCS $ADC1_XPA_NUM_DDCS XPA_CFG0 $ADC1_XPA_CFG0 XPA_CFG1 $ADC1_XPA_CFG1 XPA_ACTIVE_DUTYCYCLE $ADC1_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Below are all the ADC Tile 2 values :>
+<: set adc2_slices [getIntValue "C_ADC2_Slices"] :>
+<: if {$adc2_slices == 1} { :>
+<:   set adc2_slices 2 :>
+<: } :>
+<: set adc2_on [getIntValue "C_ADC2_Enable"] :>
+<: set adc2_pll [get_property MODELPARAM_VALUE.C_ADC2_PLL_Enable] :>
+<: if {$adc2_pll} { :>
+<:   set adc2_pll_on 1 :>
+<: } else { :>
+<:   set adc2_pll_on 0 :>
+<: } :>
+<: set adc2_samp [getIntValue "C_ADC2_Sampling_Rate"] :>
+<: set adc2_dataclk [set_datapath_clk $adc2_samp 0 $adc2_slices] :>
+<: set adc2_refclk_freq [getIntValue "C_ADC2_Refclk_Freq"] :>
+<: set adc2_refclk_period [format %.3f [expr (1000.0/$adc2_refclk_freq)]] :>
+<: set adc2_outclk_freq [getIntValue "C_ADC2_Outclk_Freq"] :>
+<: set adc2_outclk_freq_noRounding [get_outclk_noRounding $adc2_samp $adc2_outclk_freq] :>
+<: set adc2_outclk_period [format %.3f [expr (1000.0/$adc2_outclk_freq)]] :>
+<: set adc2_refclk_freq_mult [expr round($adc2_refclk_freq*1000.0)] :>
+<: set adc2_sample_rate_mult [expr round($adc2_samp*1000000.0)] :>
+<: dict set adc_outclk_dict adc 2 outclk $adc2_outclk_period:>
+<: if {$adc_tiles > 2} { :>
+<: dict set tile_dict converter "adc" tile_num 2 on $adc2_on:>
+<: dict set adc_refclk_dict adc 2 refclk $adc2_refclk_period:>
+<: dict set adc_pll_dict adc 2 pll $adc2_pll:>
+<: dict set adc_refclk_freq_dict adc 2 refclk_freq $adc2_refclk_freq_mult:>
+<: dict set adc_sample_rate_dict adc 2 sample_rate $adc2_sample_rate_mult:>
+<: } :>
+<: set adc2_fbdiv [getIntValue "C_ADC2_FBDIV"] :>
+<: set adc2_fbdiv_offset [expr {$adc2_fbdiv-2}] :>
+<: set adc2_outdiv [getIntValue "C_ADC2_Outdiv"] :>
+<: set adc2_outdiv_offset [expr {($adc2_outdiv/2.0)-2}] :>
+<: set adc2_coupling [getIntValue "C_ADC2_Link_Coupling"] :>
+<: set adc2_outclk_div [set_outclk_div $adc2_slices 1 $adc2_samp $adc2_outclk_freq] :>
+<: set adc2_vco [getIntValue "C_ADC2_Vco"] :>
+<: set adc2_multiSync [get_property MODELPARAM_VALUE.C_ADC2_Multi_Tile_Sync] :>
+<: set adc2_band [get_property MODELPARAM_VALUE.C_ADC2_band] :>
+<: set adc2_refclk_div [get_property MODELPARAM_VALUE.C_ADC2_Refclk_Div] :>
+<: set adc2_clkSrc [get_property MODELPARAM_VALUE.C_ADC2_Clock_Source] :>
+<: set adc2_clkDist [get_property MODELPARAM_VALUE.C_ADC2_Clock_Dist] :>
+<: if {$ipType < 2} { :>
+<:   set adc2_over_2_5 0 :>
+<:   set adc2_ois_change 0 :>
+<: } else { :>
+<:   if {$vnc_ois_change} { :>
+<:     set adc2_over_2_5 1 :>
+<:     set adc2_ois_change 1 :>
+<:   } elseif {$vnc_fs2_change} { :>
+<:     set adc2_over_2_5 1 :>
+<:     set adc2_ois_change 0 :>
+<:   } else { :>
+<:     set adc2_over_2_5 0 :>
+<:     set adc2_ois_change 0 :>
+<:   } :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 0 values :>
+<: set adc20_en [get_property MODELPARAM_VALUE.C_ADC_Slice20_Enable] :>
+<: if {$adc20_en} { :>
+<:   set adc20_on 1 :>
+<: } else { :>
+<:   set adc20_on 0 :>
+<: } :>
+<: set adc20_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither20]] :>
+<: set adc20_data [getIntValue "C_ADC_Data_Type20"] :>
+<: set adc20_decim [getIntValue "C_ADC_Decimation_Mode20"] :>
+<: set adc20_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode20"] :>
+<: set adc20_chop [getIntValue "C_ADC_CalOpt_Mode20"] :>
+<: set adc20_mixer_type [getIntValue "C_ADC_Mixer_Type20"] :>
+<: set adc20_mixer [getIntValue "C_ADC_Mixer_Mode20"] :>
+<: set adc20_Data_Width [getIntValue "C_ADC_Data_Width20"] :>
+<: set adc20_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width20"] :>
+<: set adc20_axis_Width [expr (($adc20_Data_Width*16)-1)] :>
+<: set adc20_obs_axis_Width [expr (($adc20_Obs_Data_Width*16)-1)] :>
+<: set adc20_nco_freq [getIntValue "C_ADC_NCO_Freq20"] :>
+<: set adc20_nco_fcw [get_freq_ctrl_word $adc20_nco_freq $adc2_samp $adc20_chop 0 $ipType] :>
+<: set adc20_nco_phase [getIntValue "C_ADC_NCO_Phase20"] :>
+<: set adc20_nco_phase_offset [get_phase_offset $adc20_nco_phase] :>
+<: set adc20_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature20] :>
+<: set adc20_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq20"] :>
+<: set adc20_coarse_freq_with_chopping [get_coarse_freq $adc20_coarse_freq $adc20_mixer_type $adc20_chop $ipType] :>
+<: set adc20_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc20_data $adc20_Data_Width $adc20_decim $adc2_slices 0] :>
+<: set adc20_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc20_data $adc20_Obs_Data_Width $adc20_obs_decim $adc2_slices 0] :>
+<: set adc20_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_20]] :>
+<: set adc21_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_21]] :>
+<: set adc20_tdd_rts [getIntValue "C_ADC_TDD_RTS20"] :>
+<: set adc20_obs [getIntValue "C_ADC_OBS20"] :>
+<: if {$adc20_obs} { :>
+<:   set adc20_obs_int 1 :>
+<: } else { :>
+<:   set adc20_obs_int 0 :>
+<: } :>
+<: if {$adc20_fabric_freq > 0} { :>
+<:   set adc2_fabric_freq $adc20_fabric_freq :>
+<: } :>
+<: if {$adc20_obs_fabric_freq > 0} { :>
+<:   set adc2_obs_fabric_freq $adc20_obs_fabric_freq :>
+<: } :>
+<: set adc20_nyquist [getIntValue "C_ADC_Nyquist20"] :>
+<: set adc20_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal20"] :>
+<: if {$adc_tiles > 2} { :>
+<: dict set adc_dict adc 20 enable $adc20_en:>
+<: set printAXIS [printADCaxis 0 $adc20_mixer_type $adc20_data $adc2_slices] :>
+<: dict set adc_slice_configs adc 20 settings [dict create Enabled $adc20_on Data $adc20_data Decim $adc20_decim ObsDecim $adc20_obs_decim Mixer $adc20_mixer MixerType $adc20_mixer_type PrintAxis $printAXIS AxisWidth $adc20_axis_Width ObsAxisWidth $adc20_obs_axis_Width Nyquist $adc20_nyquist multi_sync $adc2_multiSync Bypass_BG_Cal $adc20_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 20 info [dict create Enabled $adc20_en pin 2_01] :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 1 values :>
+<: set adc21_en [get_property MODELPARAM_VALUE.C_ADC_Slice21_Enable] :>
+<: if {$adc21_en} { :>
+<:   set adc21_on 1 :>
+<: } else { :>
+<:   set adc21_on 0 :>
+<: } :>
+<: set adc21_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither21]] :>
+<: set adc21_data [getIntValue "C_ADC_Data_Type21"] :>
+<: set adc21_decim [getIntValue "C_ADC_Decimation_Mode21"] :>
+<: set adc21_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode21"] :>
+<: set adc21_chop [getIntValue "C_ADC_CalOpt_Mode21"] :>
+<: set adc21_mixer_type [getIntValue "C_ADC_Mixer_Type21"] :>
+<: set adc21_mixer [getIntValue "C_ADC_Mixer_Mode21"] :>
+<: set adc21_Data_Width [getIntValue "C_ADC_Data_Width21"] :>
+<: set adc21_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width21"] :>
+<: set adc21_axis_Width [expr (($adc21_Data_Width*16)-1)] :>
+<: set adc21_obs_axis_Width [expr (($adc21_Obs_Data_Width*16)-1)] :>
+<: set adc21_nco_freq [getIntValue "C_ADC_NCO_Freq21"] :>
+<: set adc21_nco_fcw [get_freq_ctrl_word $adc21_nco_freq $adc2_samp $adc21_chop 0 $ipType] :>
+<: set adc21_nco_phase [getIntValue "C_ADC_NCO_Phase21"] :>
+<: set adc21_nco_phase_offset [get_phase_offset $adc21_nco_phase] :>
+<: set adc21_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature21] :>
+<: set adc21_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq21"] :>
+<: set adc21_coarse_freq_with_chopping [get_coarse_freq $adc21_coarse_freq $adc21_mixer_type $adc21_chop $ipType] :>
+<: set adc21_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc21_data $adc21_Data_Width $adc21_decim $adc2_slices 0] :>
+<: set adc21_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc21_data $adc21_Obs_Data_Width $adc21_obs_decim $adc2_slices 0] :>
+<: set adc21_tdd_rts [getIntValue "C_ADC_TDD_RTS21"] :>
+<: set adc21_obs [getIntValue "C_ADC_OBS21"] :>
+<: if {$adc21_obs} { :>
+<:   set adc21_obs_int 1 :>
+<: } else { :>
+<:   set adc21_obs_int 0 :>
+<: } :>
+<: if {$adc21_fabric_freq < $adc2_fabric_freq && $adc21_fabric_freq > 0 && ($adc21_on == 1 || $adc21_mixer_type != 3)} { :>
+<:   set adc2_fabric_freq $adc21_fabric_freq :>
+<: } :>
+<: if {$adc21_obs_fabric_freq < $adc2_obs_fabric_freq && $adc21_obs_fabric_freq > 0 && ($adc21_on == 1 || $adc21_mixer_type != 3)} { :>
+<:   set adc2_obs_fabric_freq $adc21_obs_fabric_freq :>
+<: } :>
+<: set adc21_nyquist [getIntValue "C_ADC_Nyquist21"] :>
+<: set adc21_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal21"] :>
+<: if {$adc_tiles > 2} { :>
+<: dict set adc_dict adc 21 enable $adc21_en:>
+<: set printAXIS [printADCaxis 1 $adc21_mixer_type $adc21_data $adc2_slices] :>
+<: dict set adc_slice_configs adc 21 settings [dict create Enabled $adc21_on Data $adc21_data Decim $adc21_decim ObsDecim $adc21_obs_decim Mixer $adc21_mixer MixerType $adc21_mixer_type PrintAxis $printAXIS AxisWidth $adc21_axis_Width ObsAxisWidth $adc21_obs_axis_Width Nyquist $adc21_nyquist multi_sync $adc2_multiSync Bypass_BG_Cal $adc21_bypass_bg_cal] :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 2 values :>
+<: set adc22_en [get_property MODELPARAM_VALUE.C_ADC_Slice22_Enable] :>
+<: if {$adc22_en} { :>
+<:   set adc22_on 1 :>
+<: } else { :>
+<:   set adc22_on 0 :>
+<: } :>
+<: set adc22_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither22]] :>
+<: set adc22_data [getIntValue "C_ADC_Data_Type22"] :>
+<: set adc22_decim [getIntValue "C_ADC_Decimation_Mode22"] :>
+<: set adc22_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode22"] :>
+<: set adc22_chop [getIntValue "C_ADC_CalOpt_Mode22"] :>
+<: set adc22_mixer_type [getIntValue "C_ADC_Mixer_Type22"] :>
+<: set adc22_mixer [getIntValue "C_ADC_Mixer_Mode22"] :>
+<: set adc22_Data_Width [getIntValue "C_ADC_Data_Width22"] :>
+<: set adc22_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width22"] :>
+<: set adc22_axis_Width [expr (($adc22_Data_Width*16)-1)] :>
+<: set adc22_obs_axis_Width [expr (($adc22_Obs_Data_Width*16)-1)] :>
+<: set adc22_nco_freq [getIntValue "C_ADC_NCO_Freq22"] :>
+<: set adc22_nco_fcw [get_freq_ctrl_word $adc22_nco_freq $adc2_samp $adc22_chop 0 $ipType] :>
+<: set adc22_nco_phase [getIntValue "C_ADC_NCO_Phase22"] :>
+<: set adc22_nco_phase_offset [get_phase_offset $adc22_nco_phase] :>
+<: set adc22_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature22] :>
+<: set adc22_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq22"] :>
+<: set adc22_coarse_freq_with_chopping [get_coarse_freq $adc22_coarse_freq $adc22_mixer_type $adc22_chop $ipType] :>
+<: set adc22_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc22_data $adc22_Data_Width $adc22_decim $adc2_slices 0] :>
+<: set adc22_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc22_data $adc22_Obs_Data_Width $adc22_obs_decim $adc2_slices 0] :>
+<: set adc22_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_22]] :>
+<: set adc23_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_23]] :>
+<: set adc22_tdd_rts [getIntValue "C_ADC_TDD_RTS22"] :>
+<: set adc22_obs [getIntValue "C_ADC_OBS22"] :>
+<: if {$adc22_obs} { :>
+<:   set adc22_obs_int 1 :>
+<: } else { :>
+<:   set adc22_obs_int 0 :>
+<: } :>
+<: if {$adc22_fabric_freq < $adc2_fabric_freq && $adc22_fabric_freq > 0 && ($adc22_on == 1 || $adc22_mixer_type != 3)} { :>
+<:   set adc2_fabric_freq $adc22_fabric_freq :>
+<: } :>
+<: if {$adc22_obs_fabric_freq < $adc2_obs_fabric_freq && $adc22_obs_fabric_freq > 0 && ($adc22_on == 1 || $adc22_mixer_type != 3)} { :>
+<:   set adc2_obs_fabric_freq $adc22_obs_fabric_freq :>
+<: } :>
+<: set adc22_nyquist [getIntValue "C_ADC_Nyquist22"] :>
+<: set adc22_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal22"] :>
+<: if {$adc_tiles > 2} { :>
+<: dict set adc_dict adc 22 enable $adc22_en:>
+<: set printAXIS [printADCaxis 2 $adc22_mixer_type $adc22_data $adc2_slices] :>
+<: dict set adc_slice_configs adc 22 settings [dict create Enabled $adc22_on Data $adc22_data Decim $adc22_decim ObsDecim $adc22_obs_decim Mixer $adc22_mixer MixerType $adc22_mixer_type PrintAxis $printAXIS AxisWidth $adc22_axis_Width ObsAxisWidth $adc22_obs_axis_Width Nyquist $adc22_nyquist multi_sync $adc2_multiSync Bypass_BG_Cal $adc22_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 22 info [dict create Enabled $adc22_en pin 2_23] :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 2 values :>
+<: set adc23_en [get_property MODELPARAM_VALUE.C_ADC_Slice23_Enable] :>
+<: if {$adc23_en} { :>
+<:   set adc23_on 1 :>
+<: } else { :>
+<:   set adc23_on 0 :>
+<: } :>
+<: set adc23_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither23]] :>
+<: set adc23_data [getIntValue "C_ADC_Data_Type23"] :>
+<: set adc23_decim [getIntValue "C_ADC_Decimation_Mode23"] :>
+<: set adc23_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode23"] :>
+<: set adc23_chop [getIntValue "C_ADC_CalOpt_Mode23"] :>
+<: set adc23_mixer_type [getIntValue "C_ADC_Mixer_Type23"] :>
+<: set adc23_mixer [getIntValue "C_ADC_Mixer_Mode23"] :>
+<: set adc23_Data_Width [getIntValue "C_ADC_Data_Width23"] :>
+<: set adc23_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width23"] :>
+<: set adc23_axis_Width [expr (($adc23_Data_Width*16)-1)] :>
+<: set adc23_obs_axis_Width [expr (($adc23_Obs_Data_Width*16)-1)] :>
+<: set adc23_nco_freq [getIntValue "C_ADC_NCO_Freq23"] :>
+<: set adc23_nco_fcw [get_freq_ctrl_word $adc23_nco_freq $adc2_samp $adc23_chop 0 $ipType] :>
+<: set adc23_nco_phase [getIntValue "C_ADC_NCO_Phase23"] :>
+<: set adc23_nco_phase_offset [get_phase_offset $adc23_nco_phase] :>
+<: set adc23_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature23] :>
+<: set adc23_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq23"] :>
+<: set adc23_coarse_freq_with_chopping [get_coarse_freq $adc23_coarse_freq $adc23_mixer_type $adc23_chop $ipType] :>
+<: set adc23_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc23_data $adc23_Data_Width $adc23_decim $adc2_slices 0] :>
+<: set adc23_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc2_samp $adc23_data $adc23_Obs_Data_Width $adc23_obs_decim $adc2_slices 0] :>
+<: set adc23_tdd_rts [getIntValue "C_ADC_TDD_RTS23"] :>
+<: set adc23_obs [getIntValue "C_ADC_OBS23"] :>
+<: if {$adc23_obs} { :>
+<:   set adc23_obs_int 1 :>
+<: } else { :>
+<:   set adc23_obs_int 0 :>
+<: } :>
+<: if {$adc23_fabric_freq < $adc2_fabric_freq && $adc23_fabric_freq > 0 && ($adc23_on == 1 || $adc23_mixer_type != 3)} { :>
+<:   set adc2_fabric_freq $adc23_fabric_freq :>
+<: } :>
+<: if {$adc23_obs_fabric_freq < $adc2_obs_fabric_freq && $adc23_obs_fabric_freq > 0 && ($adc23_on == 1 || $adc23_mixer_type != 3)} { :>
+<:   set adc2_obs_fabric_freq $adc23_obs_fabric_freq :>
+<: } :>
+<: set adc23_nyquist [getIntValue "C_ADC_Nyquist23"] :>
+<: set adc23_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal23"] :>
+<: if {$adc_tiles > 2} { :>
+<: dict set adc_dict adc 23 enable $adc23_en:>
+<: set printAXIS [printADCaxis 3 $adc23_mixer_type $adc23_data $adc2_slices] :>
+<: dict set adc_slice_configs adc 23 settings [dict create Enabled $adc23_on Data $adc23_data Decim $adc23_decim ObsDecim $adc23_obs_decim Mixer $adc23_mixer MixerType $adc23_mixer_type PrintAxis $printAXIS AxisWidth $adc23_axis_Width ObsAxisWidth $adc23_obs_axis_Width Nyquist $adc23_nyquist multi_sync $adc2_multiSync Bypass_BG_Cal $adc23_bypass_bg_cal] :>
+<: set adc2_axis_aclk_freq [getIntValue "C_ADC2_Fabric_Freq"] :>
+<: set adc2_axis_aclk_period [format %.3f [expr (1000/$adc2_axis_aclk_freq)]] :>
+<: dict set adc_axis_dict adc 2 axis_aclk $adc2_axis_aclk_period:>
+<: dict set adc_tile_data_for_tile_config adc 2 settings [dict create fbdiv $adc2_fbdiv_offset outdiv $adc2_outdiv pll $adc2_pll fabric_freq $adc2_fabric_freq en0 $adc20_en en1 $adc21_en en2 $adc22_en en3 $adc23_en outclkdiv $adc2_outclk_div dataclk $adc2_dataclk vco $adc2_vco multi_sync $adc2_multiSync band $adc2_band refclk_div $adc2_refclk_div outclk_freq $adc2_outclk_freq_noRounding sliceSum $adc2_slices clkSrc $adc2_clkSrc clkDist $adc2_clkDist adc_over_2_5 $adc2_over_2_5 adc_ois_change $adc2_ois_change] :>
+<: } :>
+<: dict set adc_slice_data_for_tile_config adc 2 slice 0 settings [dict create on $adc20_en Data_Width $adc20_Data_Width decim $adc20_decim Obs_Data_Width $adc20_Obs_Data_Width obs_decim $adc20_obs_decim data $adc20_data mixer_type $adc20_mixer_type mixer $adc20_mixer neg_quad $adc20_neg_quad nco_fcw $adc20_nco_fcw nco_phase_offset $adc20_nco_phase_offset coarse_mixer_freq $adc20_coarse_freq_with_chopping chopping $adc20_chop nyquist $adc20_nyquist coupling $adc2_coupling dither $adc20_dither ll_mode $adc20_ll_mode tdd_rts $adc20_tdd_rts obs $adc20_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 2 slice 1 settings [dict create on $adc21_en Data_Width $adc21_Data_Width decim $adc21_decim Obs_Data_Width $adc21_Obs_Data_Width obs_decim $adc21_obs_decim data $adc21_data mixer_type $adc21_mixer_type mixer $adc21_mixer neg_quad $adc21_neg_quad nco_fcw $adc21_nco_fcw nco_phase_offset $adc21_nco_phase_offset coarse_mixer_freq $adc21_coarse_freq_with_chopping chopping $adc21_chop nyquist $adc21_nyquist coupling $adc2_coupling dither $adc21_dither ll_mode $adc21_ll_mode tdd_rts $adc21_tdd_rts obs $adc21_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 2 slice 2 settings [dict create on $adc22_en Data_Width $adc22_Data_Width decim $adc22_decim Obs_Data_Width $adc22_Obs_Data_Width obs_decim $adc22_obs_decim data $adc22_data mixer_type $adc22_mixer_type mixer $adc22_mixer neg_quad $adc22_neg_quad nco_fcw $adc22_nco_fcw nco_phase_offset $adc22_nco_phase_offset coarse_mixer_freq $adc22_coarse_freq_with_chopping chopping $adc22_chop nyquist $adc22_nyquist coupling $adc2_coupling dither $adc22_dither ll_mode $adc22_ll_mode tdd_rts $adc22_tdd_rts obs $adc22_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 2 slice 3 settings [dict create on $adc23_en Data_Width $adc23_Data_Width decim $adc23_decim Obs_Data_Width $adc23_Obs_Data_Width obs_decim $adc23_obs_decim data $adc23_data mixer_type $adc23_mixer_type mixer $adc23_mixer neg_quad $adc23_neg_quad nco_fcw $adc23_nco_fcw nco_phase_offset $adc23_nco_phase_offset coarse_mixer_freq $adc23_coarse_freq_with_chopping chopping $adc23_chop nyquist $adc23_nyquist coupling $adc2_coupling dither $adc23_dither ll_mode $adc23_ll_mode tdd_rts $adc23_tdd_rts obs $adc23_obs_int] :>
+<: set ADC2_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$adc2_samp)] :>
+<: set ADC2_XPA_NUM_ADCS [get_active_slice $adc20_on $adc21_on $adc22_on $adc23_on $adc2_slices] :>
+<: if {$ipType < 2} { :>
+<:   if {$adc2_pll_on == 1} { :>
+<:     set ADC2_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set ADC2_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$adc2_pll_on == 1} { :>
+<:     set ADC2_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$adc2_clkSrc == 2} { :>
+<:       set ADC2_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set ADC2_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set adc20_ddc [set_ddc 0 $adc20_mixer_type $adc2_slices] :>
+<: set adc21_ddc [set_ddc 1 $adc21_mixer_type $adc2_slices] :>
+<: set adc22_ddc [set_ddc 2 $adc22_mixer_type $adc2_slices] :>
+<: set adc23_ddc [set_ddc 3 $adc23_mixer_type $adc2_slices] :>
+<: set ADC2_XPA_NUM_DDCS [expr ($adc20_ddc + $adc21_ddc + $adc22_ddc + $adc23_ddc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$ADC2_XPA_NUM_ADCS != 0} { :>
+<:   set ADC2_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set ADC2_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$adc20_mixer_type == 2 || $adc21_mixer_type == 2 || $adc22_mixer_type == 2 || $adc23_mixer_type == 2} { :>
+<:     set ADC2_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC2_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set adc_power_param adc 2 param [dict create XPA_SAMPLE_RATE_MSPS $ADC2_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC2_XPA_NUM_ADCS XPA_PLL_USED $ADC2_XPA_PLL_USED XPA_NUM_DDCS $ADC2_XPA_NUM_DDCS XPA_CFG0 $ADC2_XPA_CFG0 XPA_CFG1 $ADC2_XPA_CFG1] :>
+<: } else { :>
+<:   set ADC2_XPA_CFG0 [get_xpa_cfg0 $adc20_decim $adc21_decim $adc22_decim $adc23_decim $adc20_en $adc21_en $adc22_en $adc23_en]:>
+<:   if {$adc20_mixer_type == 2 || $adc21_mixer_type == 2 || $adc22_mixer_type == 2 || $adc23_mixer_type == 2} { :>
+<:     set ADC2_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC2_XPA_CFG1 0 :>
+<:   } :>
+<:   set ADC2_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set adc_power_param adc 2 param [dict create XPA_SAMPLE_RATE_MSPS $ADC2_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC2_XPA_NUM_ADCS XPA_PLL_USED $ADC2_XPA_PLL_USED XPA_NUM_DDCS $ADC2_XPA_NUM_DDCS XPA_CFG0 $ADC2_XPA_CFG0 XPA_CFG1 $ADC2_XPA_CFG1 XPA_ACTIVE_DUTYCYCLE $ADC2_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Below are all the ADC Tile 3 values :>
+<: set adc3_slices [getIntValue "C_ADC3_Slices"] :>
+<: if {$adc3_slices == 1} { :>
+<:   set adc3_slices 2 :>
+<: } :>
+<: set adc3_on [getIntValue "C_ADC3_Enable"] :>
+<: set adc3_pll [get_property MODELPARAM_VALUE.C_ADC3_PLL_Enable] :>
+<: if {$adc3_pll} { :>
+<:   set adc3_pll_on 1 :>
+<: } else { :>
+<:   set adc3_pll_on 0 :>
+<: } :>
+<: set adc3_samp [getIntValue "C_ADC3_Sampling_Rate"] :>
+<: set adc3_dataclk [set_datapath_clk $adc3_samp 0 $adc3_slices] :>
+<: set adc3_refclk_freq [getIntValue "C_ADC3_Refclk_Freq"] :>
+<: set adc3_refclk_period [format %.3f [expr (1000.0/$adc3_refclk_freq)]] :>
+<: set adc3_outclk_freq [getIntValue "C_ADC3_Outclk_Freq"] :>
+<: set adc3_outclk_freq_noRounding [get_outclk_noRounding $adc3_samp $adc3_outclk_freq] :>
+<: set adc3_outclk_period [format %.3f [expr (1000.0/$adc3_outclk_freq)]] :>
+<: set adc3_refclk_freq_mult [expr round($adc3_refclk_freq*1000.0)] :>
+<: set adc3_sample_rate_mult [expr round($adc3_samp*1000000.0)] :>
+<: dict set adc_outclk_dict adc 3 outclk $adc3_outclk_period:>
+<: if {$adc_tiles > 3} { :>
+<: dict set tile_dict converter "adc" tile_num 3 on $adc3_on:>
+<: dict set adc_refclk_dict adc 3 refclk $adc3_refclk_period:>
+<: dict set adc_pll_dict adc 3 pll $adc3_pll:>
+<: dict set adc_refclk_freq_dict adc 3 refclk_freq $adc3_refclk_freq_mult:>
+<: dict set adc_sample_rate_dict adc 3 sample_rate $adc3_sample_rate_mult:>
+<: } :>
+<: set adc3_fbdiv [getIntValue "C_ADC3_FBDIV"] :>
+<: set adc3_fbdiv_offset [expr {$adc3_fbdiv-2}] :>
+<: set adc3_outdiv [getIntValue "C_ADC3_Outdiv"] :>
+<: set adc3_outdiv_offset [expr {($adc3_outdiv/2.0)-2}] :>
+<: set adc3_coupling [getIntValue "C_ADC3_Link_Coupling"] :>
+<: set adc3_outclk_div [set_outclk_div $adc3_slices 1 $adc3_samp $adc3_outclk_freq] :>
+<: set adc3_vco [getIntValue "C_ADC3_Vco"] :>
+<: set adc3_multiSync [get_property MODELPARAM_VALUE.C_ADC3_Multi_Tile_Sync] :>
+<: set adc3_band [get_property MODELPARAM_VALUE.C_ADC3_Band] :>
+<: set adc3_refclk_div [get_property MODELPARAM_VALUE.C_ADC3_Refclk_Div] :>
+<: set adc3_clkSrc [get_property MODELPARAM_VALUE.C_ADC3_Clock_Source] :>
+<: set adc3_clkDist [get_property MODELPARAM_VALUE.C_ADC3_Clock_Dist] :>
+<: if {$ipType < 2} { :>
+<:   set adc3_over_2_5 0 :>
+<:   set adc3_ois_change 0 :>
+<: } else { :>
+<:   if {$vnc_ois_change} { :>
+<:     set adc3_over_2_5 1 :>
+<:     set adc3_ois_change 1 :>
+<:   } elseif {$vnc_fs2_change} { :>
+<:     set adc3_over_2_5 1 :>
+<:     set adc3_ois_change 0 :>
+<:   } else { :>
+<:     set adc3_over_2_5 0 :>
+<:     set adc3_ois_change 0 :>
+<:   } :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 0 values :>
+<: set adc30_en [get_property MODELPARAM_VALUE.C_ADC_Slice30_Enable] :>
+<: if {$adc30_en} { :>
+<:   set adc30_on 1 :>
+<: } else { :>
+<:   set adc30_on 0 :>
+<: } :>
+<: set adc30_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither30]] :>
+<: set adc30_data [getIntValue "C_ADC_Data_Type30"] :>
+<: set adc30_decim [getIntValue "C_ADC_Decimation_Mode30"] :>
+<: set adc30_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode30"] :>
+<: set adc30_chop [getIntValue "C_ADC_CalOpt_Mode30"] :>
+<: set adc30_mixer_type [getIntValue "C_ADC_Mixer_Type30"] :>
+<: set adc30_mixer [getIntValue "C_ADC_Mixer_Mode30"] :>
+<: set adc30_Data_Width [getIntValue "C_ADC_Data_Width30"] :>
+<: set adc30_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width30"] :>
+<: set adc30_axis_Width [expr (($adc30_Data_Width*16)-1)] :>
+<: set adc30_obs_axis_Width [expr (($adc30_Obs_Data_Width*16)-1)] :>
+<: set adc30_nco_freq [getIntValue "C_ADC_NCO_Freq30"] :>
+<: set adc30_nco_fcw [get_freq_ctrl_word $adc30_nco_freq $adc3_samp $adc30_chop 0 $ipType] :>
+<: set adc30_nco_phase [getIntValue "C_ADC_NCO_Phase30"] :>
+<: set adc30_nco_phase_offset [get_phase_offset $adc30_nco_phase] :>
+<: set adc30_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature30] :>
+<: set adc30_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq30"] :>
+<: set adc30_coarse_freq_with_chopping [get_coarse_freq $adc30_coarse_freq $adc30_mixer_type $adc30_chop $ipType] :>
+<: set adc30_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc30_data $adc30_Data_Width $adc30_decim $adc3_slices 0] :>
+<: set adc30_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc30_data $adc30_Obs_Data_Width $adc30_obs_decim $adc3_slices 0] :>
+<: set adc30_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_30]] :>
+<: set adc31_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_31]] :>
+<: set adc30_tdd_rts [getIntValue "C_ADC_TDD_RTS30"] :>
+<: set adc30_obs [getIntValue "C_ADC_OBS30"] :>
+<: if {$adc30_obs} { :>
+<:   set adc30_obs_int 1 :>
+<: } else { :>
+<:   set adc30_obs_int 0 :>
+<: } :>
+<: if {$adc30_fabric_freq > 0} { :>
+<:   set adc3_fabric_freq $adc30_fabric_freq :>
+<: } :>
+<: if {$adc30_obs_fabric_freq > 0} { :>
+<:   set adc3_obs_fabric_freq $adc30_obs_fabric_freq :>
+<: } :>
+<: set adc30_nyquist [getIntValue "C_ADC_Nyquist30"] :>
+<: set adc30_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal30"] :>
+<: if {$adc_tiles > 3} { :>
+<: dict set adc_dict adc 30 enable $adc30_en:>
+<: set printAXIS [printADCaxis 0 $adc30_mixer_type $adc30_data $adc3_slices] :>
+<: dict set adc_slice_configs adc 30 settings [dict create Enabled $adc30_on Data $adc30_data Decim $adc30_decim ObsDecim $adc30_obs_decim Mixer $adc30_mixer MixerType $adc30_mixer_type PrintAxis $printAXIS AxisWidth $adc30_axis_Width ObsAxisWidth $adc30_obs_axis_Width Nyquist $adc30_nyquist multi_sync $adc3_multiSync Bypass_BG_Cal $adc30_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 30 info [dict create Enabled $adc30_en pin 3_01] :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 1 values :>
+<: set adc31_en [get_property MODELPARAM_VALUE.C_ADC_Slice31_Enable] :>
+<: if {$adc31_en} { :>
+<:   set adc31_on 1 :>
+<: } else { :>
+<:   set adc31_on 0 :>
+<: } :>
+<: set adc31_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither31]] :>
+<: set adc31_data [getIntValue "C_ADC_Data_Type31"] :>
+<: set adc31_decim [getIntValue "C_ADC_Decimation_Mode31"] :>
+<: set adc31_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode31"] :>
+<: set adc31_chop [getIntValue "C_ADC_CalOpt_Mode31"] :>
+<: set adc31_mixer_type [getIntValue "C_ADC_Mixer_Type31"] :>
+<: set adc31_mixer [getIntValue "C_ADC_Mixer_Mode31"] :>
+<: set adc31_Data_Width [getIntValue "C_ADC_Data_Width31"] :>
+<: set adc31_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width31"] :>
+<: set adc31_axis_Width [expr (($adc31_Data_Width*16)-1)] :>
+<: set adc31_obs_axis_Width [expr (($adc31_Obs_Data_Width*16)-1)] :>
+<: set adc31_nco_freq [getIntValue "C_ADC_NCO_Freq31"] :>
+<: set adc31_nco_fcw [get_freq_ctrl_word $adc31_nco_freq $adc3_samp $adc31_chop 0 $ipType] :>
+<: set adc31_nco_phase [getIntValue "C_ADC_NCO_Phase31"] :>
+<: set adc31_nco_phase_offset [get_phase_offset $adc31_nco_phase] :>
+<: set adc31_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature31] :>
+<: set adc31_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq31"] :>
+<: set adc31_coarse_freq_with_chopping [get_coarse_freq $adc31_coarse_freq $adc31_mixer_type $adc31_chop $ipType] :>
+<: set adc31_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc31_data $adc31_Data_Width $adc31_decim $adc3_slices 0] :>
+<: set adc31_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc31_data $adc31_Obs_Data_Width $adc31_obs_decim $adc3_slices 0] :>
+<: set adc31_tdd_rts [getIntValue "C_ADC_TDD_RTS31"] :>
+<: set adc31_obs [getIntValue "C_ADC_OBS31"] :>
+<: if {$adc31_obs} { :>
+<:   set adc31_obs_int 1 :>
+<: } else { :>
+<:   set adc31_obs_int 0 :>
+<: } :>
+<: if {$adc31_fabric_freq < $adc3_fabric_freq && $adc31_fabric_freq > 0 && ($adc31_on == 1 || $adc31_mixer_type != 3)} { :>
+<:   set adc3_fabric_freq $adc31_fabric_freq :>
+<: } :>
+<: if {$adc31_obs_fabric_freq < $adc3_obs_fabric_freq && $adc31_obs_fabric_freq > 0 && ($adc31_on == 1 || $adc31_mixer_type != 3)} { :>
+<:   set adc3_obs_fabric_freq $adc31_obs_fabric_freq :>
+<: } :>
+<: set adc31_nyquist [getIntValue "C_ADC_Nyquist31"] :>
+<: set adc31_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal31"] :>
+<: if {$adc_tiles > 3} { :>
+<: dict set adc_dict adc 31 enable $adc31_en:>
+<: set printAXIS [printADCaxis 1 $adc31_mixer_type $adc31_data $adc3_slices] :>
+<: dict set adc_slice_configs adc 31 settings [dict create Enabled $adc31_on Data $adc31_data Decim $adc31_decim ObsDecim $adc31_obs_decim Mixer $adc31_mixer MixerType $adc31_mixer_type PrintAxis $printAXIS AxisWidth $adc31_axis_Width ObsAxisWidth $adc31_obs_axis_Width Nyquist $adc31_nyquist multi_sync $adc3_multiSync Bypass_BG_Cal $adc31_bypass_bg_cal] :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 2 values :>
+<: set adc32_en [get_property MODELPARAM_VALUE.C_ADC_Slice32_Enable] :>
+<: if {$adc32_en} { :>
+<:   set adc32_on 1 :>
+<: } else { :>
+<:   set adc32_on 0 :>
+<: } :>
+<: set adc32_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither32]] :>
+<: set adc32_data [getIntValue "C_ADC_Data_Type32"] :>
+<: set adc32_decim [getIntValue "C_ADC_Decimation_Mode32"] :>
+<: set adc32_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode32"] :>
+<: set adc32_chop [getIntValue "C_ADC_CalOpt_Mode32"] :>
+<: set adc32_mixer_type [getIntValue "C_ADC_Mixer_Type32"] :>
+<: set adc32_mixer [getIntValue "C_ADC_Mixer_Mode32"] :>
+<: set adc32_Data_Width [getIntValue "C_ADC_Data_Width32"] :>
+<: set adc32_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width32"] :>
+<: set adc32_axis_Width [expr (($adc32_Data_Width*16)-1)] :>
+<: set adc32_obs_axis_Width [expr (($adc32_Obs_Data_Width*16)-1)] :>
+<: set adc32_nco_freq [getIntValue "C_ADC_NCO_Freq32"] :>
+<: set adc32_nco_fcw [get_freq_ctrl_word $adc32_nco_freq $adc3_samp $adc32_chop 0 $ipType] :>
+<: set adc32_nco_phase [getIntValue "C_ADC_NCO_Phase32"] :>
+<: set adc32_nco_phase_offset [get_phase_offset $adc32_nco_phase] :>
+<: set adc32_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature32] :>
+<: set adc32_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq32"] :>
+<: set adc32_coarse_freq_with_chopping [get_coarse_freq $adc32_coarse_freq $adc32_mixer_type $adc32_chop $ipType] :>
+<: set adc32_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc32_data $adc32_Data_Width $adc32_decim $adc3_slices 0] :>
+<: set adc32_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc32_data $adc32_Obs_Data_Width $adc32_obs_decim $adc3_slices 0] :>
+<: set adc32_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_32]] :>
+<: set adc33_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_ADC_RESERVED_1_33]] :>
+<: set adc32_tdd_rts [getIntValue "C_ADC_TDD_RTS32"] :>
+<: set adc32_obs [getIntValue "C_ADC_OBS32"] :>
+<: if {$adc32_obs} { :>
+<:   set adc32_obs_int 1 :>
+<: } else { :>
+<:   set adc32_obs_int 0 :>
+<: } :>
+<: if {$adc32_fabric_freq < $adc3_fabric_freq && $adc32_fabric_freq > 0 && ($adc32_on == 1 || $adc32_mixer_type != 3)} { :>
+<:   set adc3_fabric_freq $adc32_fabric_freq :>
+<: } :>
+<: if {$adc32_obs_fabric_freq < $adc3_obs_fabric_freq && $adc32_obs_fabric_freq > 0 && ($adc32_on == 1 || $adc32_mixer_type != 3)} { :>
+<:   set adc3_obs_fabric_freq $adc32_obs_fabric_freq :>
+<: } :>
+<: set adc32_nyquist [getIntValue "C_ADC_Nyquist32"] :>
+<: set adc32_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal32"] :>
+<: if {$adc_tiles > 3} { :>
+<: dict set adc_dict adc 32 enable $adc32_en:>
+<: set printAXIS [printADCaxis 2 $adc32_mixer_type $adc32_data $adc3_slices] :>
+<: dict set adc_slice_configs adc 32 settings [dict create Enabled $adc32_on Data $adc32_data Decim $adc32_decim ObsDecim $adc32_obs_decim Mixer $adc32_mixer MixerType $adc32_mixer_type PrintAxis $printAXIS AxisWidth $adc32_axis_Width ObsAxisWidth $adc32_obs_axis_Width Nyquist $adc32_nyquist multi_sync $adc3_multiSync Bypass_BG_Cal $adc32_bypass_bg_cal] :>
+<: dict set adc_4g_dict adc 32 info [dict create Enabled $adc32_en pin 3_23] :>
+<: } :>
+<: ;# Below are all the ADC 1 Slice 2 values :>
+<: set adc33_en [get_property MODELPARAM_VALUE.C_ADC_Slice33_Enable] :>
+<: if {$adc33_en} { :>
+<:   set adc33_on 1 :>
+<: } else { :>
+<:   set adc33_on 0 :>
+<: } :>
+<: set adc33_dither [boolean2int [get_property MODELPARAM_VALUE.C_ADC_Dither33]] :>
+<: set adc33_data [getIntValue "C_ADC_Data_Type33"] :>
+<: set adc33_decim [getIntValue "C_ADC_Decimation_Mode33"] :>
+<: set adc33_obs_decim [getIntValue "C_ADC_OBS_Decimation_Mode33"] :>
+<: set adc33_chop [getIntValue "C_ADC_CalOpt_Mode33"] :>
+<: set adc33_mixer_type [getIntValue "C_ADC_Mixer_Type33"] :>
+<: set adc33_mixer [getIntValue "C_ADC_Mixer_Mode33"] :>
+<: set adc33_Data_Width [getIntValue "C_ADC_Data_Width33"] :>
+<: set adc33_Obs_Data_Width [getIntValue "C_ADC_OBS_Data_Width33"] :>
+<: set adc33_axis_Width [expr (($adc33_Data_Width*16)-1)] :>
+<: set adc33_obs_axis_Width [expr (($adc33_Obs_Data_Width*16)-1)] :>
+<: set adc33_nco_freq [getIntValue "C_ADC_NCO_Freq33"] :>
+<: set adc33_nco_fcw [get_freq_ctrl_word $adc33_nco_freq $adc3_samp $adc33_chop 0 $ipType] :>
+<: set adc33_nco_phase [getIntValue "C_ADC_NCO_Phase33"] :>
+<: set adc33_nco_phase_offset [get_phase_offset $adc33_nco_phase] :>
+<: set adc33_neg_quad [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature33] :>
+<: set adc33_coarse_freq [getIntValue "C_ADC_Coarse_Mixer_Freq33"] :>
+<: set adc33_coarse_freq_with_chopping [get_coarse_freq $adc33_coarse_freq $adc33_mixer_type $adc33_chop $ipType] :>
+<: set adc33_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc33_data $adc33_Data_Width $adc33_decim $adc3_slices 0] :>
+<: set adc33_obs_fabric_freq [get_fabric_clk_freq_noRounding 0 $adc3_samp $adc33_data $adc33_Obs_Data_Width $adc33_obs_decim $adc3_slices 0] :>
+<: set adc33_tdd_rts [getIntValue "C_ADC_TDD_RTS33"] :>
+<: set adc33_obs [getIntValue "C_ADC_OBS33"] :>
+<: if {$adc33_obs} { :>
+<:   set adc33_obs_int 1 :>
+<: } else { :>
+<:   set adc33_obs_int 0 :>
+<: } :>
+<: if {$adc33_fabric_freq < $adc3_fabric_freq && $adc33_fabric_freq > 0 && ($adc33_on == 1 || $adc33_mixer_type != 3)} { :>
+<:   set adc3_fabric_freq $adc33_fabric_freq :>
+<: } :>
+<: if {$adc33_obs_fabric_freq < $adc3_obs_fabric_freq && $adc33_obs_fabric_freq > 0 && ($adc33_on == 1 || $adc33_mixer_type != 3)} { :>
+<:   set adc3_obs_fabric_freq $adc33_obs_fabric_freq :>
+<: } :>
+<: set adc33_nyquist [getIntValue "C_ADC_Nyquist33"] :>
+<: set adc33_bypass_bg_cal [getIntValue "C_ADC_Bypass_BG_Cal33"] :>
+<: if {$adc_tiles > 3} { :>
+<: dict set adc_dict adc 33 enable $adc33_en:>
+<: set printAXIS [printADCaxis 3 $adc33_mixer_type $adc33_data $adc3_slices] :>
+<: dict set adc_slice_configs adc 33 settings [dict create Enabled $adc33_on Data $adc33_data Decim $adc33_decim ObsDecim $adc33_obs_decim Mixer $adc33_mixer MixerType $adc33_mixer_type PrintAxis $printAXIS AxisWidth $adc33_axis_Width ObsAxisWidth $adc33_obs_axis_Width Nyquist $adc33_nyquist multi_sync $adc3_multiSync Bypass_BG_Cal $adc33_bypass_bg_cal] :>
+<: set adc3_axis_aclk_freq [getIntValue "C_ADC3_Fabric_Freq"] :>
+<: set adc3_axis_aclk_period [format %.3f [expr (1000/$adc3_axis_aclk_freq)]] :>
+<: dict set adc_axis_dict adc 3 axis_aclk $adc3_axis_aclk_period:>
+<: dict set adc_tile_data_for_tile_config adc 3 settings [dict create fbdiv $adc3_fbdiv_offset outdiv $adc3_outdiv pll $adc3_pll fabric_freq $adc3_fabric_freq en0 $adc30_en en1 $adc31_en en2 $adc32_en en3 $adc33_en outclkdiv $adc3_outclk_div dataclk $adc3_dataclk vco $adc3_vco multi_sync $adc3_multiSync band $adc3_band refclk_div $adc3_refclk_div outclk_freq $adc3_outclk_freq_noRounding sliceSum $adc3_slices clkSrc $adc3_clkSrc clkDist $adc3_clkDist adc_over_2_5 $adc3_over_2_5 adc_ois_change $adc3_ois_change] :>
+<: } :>
+<: dict set adc_slice_data_for_tile_config adc 3 slice 0 settings [dict create on $adc30_en Data_Width $adc30_Data_Width decim $adc30_decim Obs_Data_Width $adc30_Obs_Data_Width obs_decim $adc30_obs_decim data $adc30_data mixer_type $adc30_mixer_type mixer $adc30_mixer neg_quad $adc30_neg_quad nco_fcw $adc30_nco_fcw nco_phase_offset $adc30_nco_phase_offset coarse_mixer_freq $adc30_coarse_freq_with_chopping chopping $adc30_chop nyquist $adc30_nyquist coupling $adc3_coupling dither $adc30_dither ll_mode $adc30_ll_mode tdd_rts $adc30_tdd_rts obs $adc30_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 3 slice 1 settings [dict create on $adc31_en Data_Width $adc31_Data_Width decim $adc31_decim Obs_Data_Width $adc31_Obs_Data_Width obs_decim $adc31_obs_decim data $adc31_data mixer_type $adc31_mixer_type mixer $adc31_mixer neg_quad $adc31_neg_quad nco_fcw $adc31_nco_fcw nco_phase_offset $adc31_nco_phase_offset coarse_mixer_freq $adc31_coarse_freq_with_chopping chopping $adc31_chop nyquist $adc31_nyquist coupling $adc3_coupling dither $adc31_dither ll_mode $adc31_ll_mode tdd_rts $adc31_tdd_rts obs $adc31_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 3 slice 2 settings [dict create on $adc32_en Data_Width $adc32_Data_Width decim $adc32_decim Obs_Data_Width $adc32_Obs_Data_Width obs_decim $adc32_obs_decim data $adc32_data mixer_type $adc32_mixer_type mixer $adc32_mixer neg_quad $adc32_neg_quad nco_fcw $adc32_nco_fcw nco_phase_offset $adc32_nco_phase_offset coarse_mixer_freq $adc32_coarse_freq_with_chopping chopping $adc32_chop nyquist $adc32_nyquist coupling $adc3_coupling dither $adc32_dither ll_mode $adc32_ll_mode tdd_rts $adc32_tdd_rts obs $adc32_obs_int] :>
+<: dict set adc_slice_data_for_tile_config adc 3 slice 3 settings [dict create on $adc33_en Data_Width $adc33_Data_Width decim $adc33_decim Obs_Data_Width $adc33_Obs_Data_Width obs_decim $adc33_obs_decim data $adc33_data mixer_type $adc33_mixer_type mixer $adc33_mixer neg_quad $adc33_neg_quad nco_fcw $adc33_nco_fcw nco_phase_offset $adc33_nco_phase_offset coarse_mixer_freq $adc33_coarse_freq_with_chopping chopping $adc33_chop nyquist $adc33_nyquist coupling $adc3_coupling dither $adc33_dither ll_mode $adc33_ll_mode tdd_rts $adc33_tdd_rts obs $adc33_obs_int] :>
+<: set ADC3_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$adc3_samp)] :>
+<: set ADC3_XPA_NUM_ADCS [get_active_slice $adc30_on $adc31_on $adc32_on $adc33_on $adc3_slices] :>
+<: if {$ipType < 2} { :>
+<:   if {$adc3_pll_on == 1} { :>
+<:     set ADC3_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set ADC3_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$adc3_pll_on == 1} { :>
+<:     set ADC3_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$adc3_clkSrc == 3} { :>
+<:       set ADC3_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set ADC3_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set adc30_ddc [set_ddc 0 $adc30_mixer_type $adc3_slices] :>
+<: set adc31_ddc [set_ddc 1 $adc31_mixer_type $adc3_slices] :>
+<: set adc32_ddc [set_ddc 2 $adc32_mixer_type $adc3_slices] :>
+<: set adc33_ddc [set_ddc 3 $adc33_mixer_type $adc3_slices] :>
+<: set ADC3_XPA_NUM_DDCS [expr ($adc30_ddc + $adc31_ddc + $adc32_ddc + $adc33_ddc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$ADC3_XPA_NUM_ADCS != 0} { :>
+<:   set ADC3_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set ADC3_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$adc30_mixer_type == 2 || $adc31_mixer_type == 2 || $adc32_mixer_type == 2 || $adc33_mixer_type == 2} { :>
+<:     set ADC3_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC3_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set adc_power_param adc 3 param [dict create XPA_SAMPLE_RATE_MSPS $ADC3_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC3_XPA_NUM_ADCS XPA_PLL_USED $ADC3_XPA_PLL_USED XPA_NUM_DDCS $ADC3_XPA_NUM_DDCS XPA_CFG0 $ADC3_XPA_CFG0 XPA_CFG1 $ADC3_XPA_CFG1] :>
+<: } else { :>
+<:   set ADC3_XPA_CFG0 [get_xpa_cfg0 $adc30_decim $adc31_decim $adc32_decim $adc33_decim $adc30_en $adc31_en $adc32_en $adc33_en]:>
+<:   if {$adc30_mixer_type == 2 || $adc31_mixer_type == 2 || $adc32_mixer_type == 2 || $adc33_mixer_type == 2} { :>
+<:     set ADC3_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set ADC3_XPA_CFG1 0 :>
+<:   } :>
+<:   set ADC3_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set adc_power_param adc 3 param [dict create XPA_SAMPLE_RATE_MSPS $ADC3_XPA_SAMPLE_RATE_MSPS XPA_NUM_ADCS $ADC3_XPA_NUM_ADCS XPA_PLL_USED $ADC3_XPA_PLL_USED XPA_NUM_DDCS $ADC3_XPA_NUM_DDCS XPA_CFG0 $ADC3_XPA_CFG0 XPA_CFG1 $ADC3_XPA_CFG1 XPA_ACTIVE_DUTYCYCLE $ADC3_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Indicates if ADC 0 needs to be bypassed :>
+<: if {$adc0_on == 0 && (($adc1_on == 1 || $adc2_on == 1 || $adc3_on == 1))} { :>
+<:   set adc0_bypassed 1 :>
+<: } else { :>
+<:   set adc0_bypassed 0 :>
+<: } :>
+<: ;# Indicates if ADC 1 needs to be bypassed :>
+<: if {$adc1_on == 0 && (($adc2_on == 1 || $adc3_on == 1))} { :>
+<:   set adc1_bypassed 1 :>
+<: } else { :>
+<:   set adc1_bypassed 0 :>
+<: } :>
+<: ;# Indicates if ADC 2 needs to be bypassed :>
+<: if {$adc2_on == 0 && (($adc3_on == 1))} { :>
+<:   set adc2_bypassed 1 :>
+<: } else { :>
+<:   set adc2_bypassed 0 :>
+<: } :>
+<:;############################################################################### :>
+<:;############################################################################### :>
+<: ;# Below are all the HSDAC values :>
+<: ;# Below are all the DAC Tile 4 values :>
+<: set dac0_on [getIntValue "C_DAC0_Enable"] :>
+<: set dac0_slices [getIntValue "C_DAC0_Slices"] :>
+<: set dac0_pll [get_property MODELPARAM_VALUE.C_DAC0_PLL_Enable] :>
+<: if {$dac0_pll} { :>
+<:   set dac0_pll_on 1 :>
+<: } else { :>
+<:   set dac0_pll_on 0 :>
+<: } :>
+<: set dac0_samp [getIntValue "C_DAC0_Sampling_Rate"] :>
+<: set dac0_dataclk [set_datapath_clk $dac0_samp 1 0] :>
+<: set dac0_refclk_freq [getIntValue "C_DAC0_Refclk_Freq"] :>
+<: set dac0_refclk_period [format %.3f [expr (1000.0/$dac0_refclk_freq)]] :>
+<: set dac0_outclk_freq [getIntValue "C_DAC0_Outclk_Freq"] :>
+<: set dac0_outclk_freq_noRounding [get_outclk_noRounding $dac0_samp $dac0_outclk_freq] :>
+<: set dac0_outclk_period [format %.3f [expr (1000.0/$dac0_outclk_freq)]] :>
+<: set dac0_refclk_freq_mult [expr round($dac0_refclk_freq*1000.0)] :>
+<: set dac0_sample_rate_mult [expr round($dac0_samp*1000000.0)] :>
+<: dict set dac_outclk_dict dac 0 outclk $dac0_outclk_period:>
+<: dict set tile_dict converter "dac" tile_num 0 on $dac0_on:>
+<: dict set dac_refclk_dict dac 0 refclk $dac0_refclk_period:>
+<: dict set dac_pll_dict dac 0 pll $dac0_pll:>
+<: dict set dac_refclk_freq_dict dac 0 refclk_freq $dac0_refclk_freq_mult:>
+<: dict set dac_sample_rate_dict dac 0 sample_rate $dac0_sample_rate_mult:>
+<: set dac0_fbdiv [getIntValue "C_DAC0_FBDIV"] :>
+<: set dac0_fbdiv_offset [expr {$dac0_fbdiv-2}] :>
+<: set dac0_outdiv [getIntValue "C_DAC0_Outdiv"] :>
+<: set dac0_outdiv_offset [expr {($dac0_outdiv/2.0)-2}] :>
+<: set dac0_outclk_div [set_outclk_div 0 0 $dac0_samp $dac0_outclk_freq] :>
+<: set dac0_coupling [getIntValue "C_DAC0_Link_Coupling"] :>
+<: set dac0_vco [getIntValue "C_DAC0_Vco"] :>
+<: set dac0_multiSync [get_property MODELPARAM_VALUE.C_DAC0_Multi_Tile_Sync] :>
+<: set dac0_band [getIntValue "C_DAC0_Band"] :>
+<: set dac0_refclk_div [get_property MODELPARAM_VALUE.C_DAC0_Refclk_Div] :>
+<: set dac0_clkSrc [get_property MODELPARAM_VALUE.C_DAC0_Clock_Source] :>
+<: set dac0_clkDist [get_property MODELPARAM_VALUE.C_DAC0_Clock_Dist] :>
+<: set dac0_vop_i [get_property MODELPARAM_VALUE.C_DAC0_VOP] :>
+<: if {$silicon_revision == 0} { :>
+<:   set dac0_vop_i [expr {($dac0_vop_i - 6.4) / 0.025}] :>
+<:   if {$dac0_vop_i > 1023} { :>
+<:     set dac0_vop 1023 :>
+<:   } else { :>
+<:     set dac0_vop [expr {int($dac0_vop_i)}] :>
+<:   } :>
+<: } else { :>
+<:   set dac0_vop_i [expr {($dac0_vop_i - 1.4) / 0.04375}] :>
+<:   if {$dac0_vop_i > 1023} { :>
+<:     set dac0_vop 1023 :>
+<:   } else { :>
+<:     set dac0_vop [expr {int($dac0_vop_i)}] :>
+<:   } :>
+<: } :>
+<: ;# Below are all the DAC 0 Slice 0 values :>
+<: set dac00_en [get_property MODELPARAM_VALUE.C_DAC_Slice00_Enable] :>
+<: if {$dac00_en} { :>
+<:   set dac00_on 1 :>
+<: } else { :>
+<:   set dac00_on 0 :>
+<: } :>
+<: set dac00_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl00] :>
+<: if {$dac00_invsinc} { :>
+<:   set dac00_invsinc_on 1 :>
+<: } else { :>
+<:   set dac00_invsinc_on 0 :>
+<: } :>
+<: set dac00_data [getIntValue "C_DAC_Data_Type00"] :>
+<: set dac00_decim [getIntValue "C_DAC_Interpolation_Mode00"] :>
+<: set dac00_decode [getIntValue "C_DAC_Decoder_Mode00"] :>
+<: set dac00_mixer_type [getIntValue "C_DAC_Mixer_Type00"] :>
+<: set dac00_mixer [getIntValue "C_DAC_Mixer_Mode00"] :>
+<: set dac00_Data_Width [getIntValue "C_DAC_Data_Width00"] :>
+<: set dac00_axis_Width [expr (($dac00_Data_Width*16)-1)] :>
+<: set dac00_nco_freq [getIntValue "C_DAC_NCO_Freq00"] :>
+<: set dac00_mode [getIntValue "C_DAC_Mode00"] :>
+<: set dac00_nco_fcw [get_freq_ctrl_word $dac00_nco_freq $dac0_samp 1 $dac00_mode $ipType] :>
+<: set dac00_nco_phase [getIntValue "C_DAC_NCO_Phase00"] :>
+<: set dac00_nco_phase_offset [get_phase_offset $dac00_nco_phase] :>
+<: set dac00_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature00] :>
+<: set dac00_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq00"] :>
+<: if {$dac00_mixer == 0 || $dac00_mixer == 1 || ($dac00_mixer == 2 && $dac00_data == 1)} { :>
+<:   set dac00_datain_iq 1 :>
+<: } else { :>
+<:   set dac00_datain_iq 0 :>
+<: } :>
+<: set dac00_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac0_samp $dac00_datain_iq $dac00_Data_Width $dac00_decim 0 $dac00_mode] :>
+<: set dac00_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_00]] :>
+<: set dac00_tdd_rts [getIntValue "C_DAC_TDD_RTS00"] :>
+<: if {$dac00_fabric_freq > 0} { :>
+<:   set dac0_fabric_freq $dac00_fabric_freq :>
+<: } :>
+<: set dac00_nyquist [getIntValue "C_DAC_Nyquist00"] :>
+<: dict set dac_dict dac 00 enable $dac00_en:>
+<: set printAXIS [printDACaxis $dac00_mixer_type] :>
+<: dict set dac_slice_configs dac 00 settings [dict create Enabled $dac00_on Data $dac00_data Interp $dac00_decim Decode $dac00_decode Mixer $dac00_mixer MixerType $dac00_mixer_type Sinc $dac00_invsinc_on PrintAxis $printAXIS AxisWidth $dac00_axis_Width OutCur $dac_out_cur Nyquist $dac00_nyquist multi_sync $dac0_multiSync] :>
+<: ;# Below are all the DAC 0 Slice 1 values :>
+<: set dac01_en [get_property MODELPARAM_VALUE.C_DAC_Slice01_Enable] :>
+<: if {$dac01_en} { :>
+<:   set dac01_on 1 :>
+<: } else { :>
+<:   set dac01_on 0 :>
+<: } :>
+<: set dac01_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl01] :>
+<: if {$dac01_invsinc} { :>
+<:   set dac01_invsinc_on 1 :>
+<: } else { :>
+<:   set dac01_invsinc_on 0 :>
+<: } :>
+<: set dac01_data [getIntValue "C_DAC_Data_Type01"] :>
+<: set dac01_decim [getIntValue "C_DAC_Interpolation_Mode01"] :>
+<: set dac01_decode [getIntValue "C_DAC_Decoder_Mode01"] :>
+<: set dac01_mixer_type [getIntValue "C_DAC_Mixer_Type01"] :>
+<: set dac01_mixer [getIntValue "C_DAC_Mixer_Mode01"] :>
+<: set dac01_Data_Width [getIntValue "C_DAC_Data_Width01"] :>
+<: set dac01_axis_Width [expr (($dac01_Data_Width*16)-1)] :>
+<: set dac01_nco_freq [getIntValue "C_DAC_NCO_Freq01"] :>
+<: set dac01_mode [getIntValue "C_DAC_Mode01"] :>
+<: set dac01_nco_fcw [get_freq_ctrl_word $dac01_nco_freq $dac0_samp 1 $dac01_mode $ipType] :>
+<: set dac01_nco_phase [getIntValue "C_DAC_NCO_Phase01"] :>
+<: set dac01_nco_phase_offset [get_phase_offset $dac01_nco_phase] :>
+<: set dac01_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature01] :>
+<: set dac01_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq01"] :>
+<: if {$dac01_mixer == 0 || $dac01_mixer == 1 || ($dac01_mixer == 2 && $dac01_data == 1)} { :>
+<:   set dac01_datain_iq 1 :>
+<: } else { :>
+<:   set dac01_datain_iq 0 :>
+<: } :>
+<: set dac01_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac0_samp $dac01_datain_iq $dac01_Data_Width $dac01_decim 0 $dac01_mode] :>
+<: set dac01_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_01]] :>
+<: set dac01_tdd_rts [getIntValue "C_DAC_TDD_RTS01"] :>
+<: if {$dac01_fabric_freq < $dac0_fabric_freq && $dac01_fabric_freq > 0 && ($dac01_on == 1 || $dac01_mixer_type != 3)} { :>
+<:   set dac0_fabric_freq $dac01_fabric_freq :>
+<: } :>
+<: set dac01_nyquist [getIntValue "C_DAC_Nyquist01"] :>
+<: dict set dac_dict dac 01 enable $dac01_en:>
+<: set printAXIS [printDACaxis $dac01_mixer_type] :>
+<: dict set dac_slice_configs dac 01 settings [dict create Enabled $dac01_on Data $dac01_data Interp $dac01_decim Decode $dac01_decode Mixer $dac01_mixer MixerType $dac01_mixer_type Sinc $dac01_invsinc_on PrintAxis $printAXIS AxisWidth $dac01_axis_Width OutCur $dac_out_cur Nyquist $dac01_nyquist multi_sync $dac0_multiSync] :>
+<: ;# Below are all the DAC 0 Slice 2 values :>
+<: set dac02_en [get_property MODELPARAM_VALUE.C_DAC_Slice02_Enable] :>
+<: if {$dac02_en} { :>
+<:   set dac02_on 1 :>
+<: } else { :>
+<:   set dac02_on 0 :>
+<: } :>
+<: set dac02_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl02] :>
+<: if {$dac02_invsinc} { :>
+<:   set dac02_invsinc_on 1 :>
+<: } else { :>
+<:   set dac02_invsinc_on 0 :>
+<: } :>
+<: set dac02_data [getIntValue "C_DAC_Data_Type02"] :>
+<: set dac02_decim [getIntValue "C_DAC_Interpolation_Mode02"] :>
+<: set dac02_decode [getIntValue "C_DAC_Decoder_Mode02"] :>
+<: set dac02_mixer_type [getIntValue "C_DAC_Mixer_Type02"] :>
+<: set dac02_mixer [getIntValue "C_DAC_Mixer_Mode02"] :>
+<: set dac02_Data_Width [getIntValue "C_DAC_Data_Width02"] :>
+<: set dac02_axis_Width [expr (($dac02_Data_Width*16)-1)] :>
+<: set dac02_nco_freq [getIntValue "C_DAC_NCO_Freq02"] :>
+<: set dac02_mode [getIntValue "C_DAC_Mode02"] :>
+<: set dac02_nco_fcw [get_freq_ctrl_word $dac02_nco_freq $dac0_samp 1 $dac02_mode $ipType] :>
+<: set dac02_nco_phase [getIntValue "C_DAC_NCO_Phase02"] :>
+<: set dac02_nco_phase_offset [get_phase_offset $dac02_nco_phase] :>
+<: set dac02_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature02] :>
+<: set dac02_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq02"] :>
+<: if {$dac02_mixer == 0 || $dac02_mixer == 1 || ($dac02_mixer == 2 && $dac02_data == 1)} { :>
+<:   set dac02_datain_iq 1 :>
+<: } else { :>
+<:   set dac02_datain_iq 0 :>
+<: } :>
+<: set dac02_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac0_samp $dac02_datain_iq $dac02_Data_Width $dac02_decim 0 $dac02_mode] :>
+<: set dac02_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_02]] :>
+<: set dac02_tdd_rts [getIntValue "C_DAC_TDD_RTS02"] :>
+<: if {$dac02_fabric_freq < $dac0_fabric_freq && $dac02_fabric_freq > 0 && ($dac02_on == 1 || $dac02_mixer_type != 3)} { :>
+<:   set dac0_fabric_freq $dac02_fabric_freq :>
+<: } :>
+<: set dac02_nyquist [getIntValue "C_DAC_Nyquist02"] :>
+<: dict set dac_dict dac 02 enable $dac02_en:>
+<: set printAXIS [printDACaxis $dac02_mixer_type] :>
+<: dict set dac_slice_configs dac 02 settings [dict create Enabled $dac02_on Data $dac02_data Interp $dac02_decim Decode $dac02_decode Mixer $dac02_mixer MixerType $dac02_mixer_type Sinc $dac02_invsinc_on  PrintAxis $printAXIS AxisWidth $dac02_axis_Width OutCur $dac_out_cur Nyquist $dac02_nyquist multi_sync $dac0_multiSync] :>
+<: ;# Below are all the DAC 0 Slice 3 values :>
+<: set dac03_en [get_property MODELPARAM_VALUE.C_DAC_Slice03_Enable] :>
+<: if {$dac03_en} { :>
+<:   set dac03_on 1 :>
+<: } else { :>
+<:   set dac03_on 0 :>
+<: } :>
+<: set dac03_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl03] :>
+<: if {$dac03_invsinc} { :>
+<:   set dac03_invsinc_on 1 :>
+<: } else { :>
+<:   set dac03_invsinc_on 0 :>
+<: } :>
+<: set dac03_data [getIntValue "C_DAC_Data_Type03"] :>
+<: set dac03_decim [getIntValue "C_DAC_Interpolation_Mode03"] :>
+<: set dac03_decode [getIntValue "C_DAC_Decoder_Mode03"] :>
+<: set dac03_mixer_type [getIntValue "C_DAC_Mixer_Type03"] :>
+<: set dac03_mixer [getIntValue "C_DAC_Mixer_Mode03"] :>
+<: set dac03_Data_Width [getIntValue "C_DAC_Data_Width03"] :>
+<: set dac03_axis_Width [expr (($dac03_Data_Width*16)-1)] :>
+<: set dac03_nco_freq [getIntValue "C_DAC_NCO_Freq03"] :>
+<: set dac03_mode [getIntValue "C_DAC_Mode03"] :>
+<: set dac03_nco_fcw [get_freq_ctrl_word $dac03_nco_freq $dac0_samp 1 $dac03_mode $ipType] :>
+<: set dac03_nco_phase [getIntValue "C_DAC_NCO_Phase03"] :>
+<: set dac03_nco_phase_offset [get_phase_offset $dac03_nco_phase] :>
+<: set dac03_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature03] :>
+<: set dac03_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq03"] :>
+<: if {$dac03_mixer == 0 || $dac03_mixer == 1 || ($dac03_mixer == 2 && $dac03_data == 1)} { :>
+<:   set dac03_datain_iq 1 :>
+<: } else { :>
+<:   set dac03_datain_iq 0 :>
+<: } :>
+<: set dac03_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac0_samp $dac03_datain_iq $dac03_Data_Width $dac03_decim 0 $dac03_mode] :>
+<: set dac03_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_03]] :>
+<: set dac03_tdd_rts [getIntValue "C_DAC_TDD_RTS03"] :>
+<: if {$dac03_fabric_freq < $dac0_fabric_freq && $dac03_fabric_freq > 0 && ($dac03_on == 1 || $dac03_mixer_type != 3)} { :>
+<:   set dac0_fabric_freq $dac03_fabric_freq :>
+<: } :>
+<: set dac03_nyquist [getIntValue "C_DAC_Nyquist03"] :>
+<: if {(($dac00_mode == 1 || $dac00_mode == 2) && $dac00_en) || (($dac01_mode == 1 || $dac01_mode == 2) && $dac01_en) || (($dac02_mode == 1 || $dac02_mode == 2) && $dac02_en) || (($dac03_mode == 1 || $dac03_mode == 2) && $dac03_en)} { :>
+<:  set dac0_fabric_freq [expr {$dac0_fabric_freq / 2}] :>
+<: } :>
+<: dict set dac_dict dac 03 enable $dac03_en:>
+<: set printAXIS [printDACaxis $dac03_mixer_type] :>
+<: dict set dac_slice_configs dac 03 settings [dict create Enabled $dac03_on Data $dac03_data Interp $dac03_decim Decode $dac03_decode Mixer $dac03_mixer MixerType $dac03_mixer_type Sinc $dac03_invsinc_on PrintAxis $printAXIS AxisWidth $dac03_axis_Width OutCur $dac_out_cur Nyquist $dac03_nyquist multi_sync $dac0_multiSync] :>
+<: set dac0_axis_aclk_freq [getIntValue "C_DAC0_Fabric_Freq"] :>
+<: set dac0_axis_aclk_period [format %.3f [expr (1000/$dac0_axis_aclk_freq)]] :>
+<: dict set dac_axis_dict dac 0 axis_aclk $dac0_axis_aclk_period:>
+<: dict set dac_tile_data_for_tile_config dac 0 settings [dict create fbdiv $dac0_fbdiv_offset outdiv $dac0_outdiv pll $dac0_pll fabric_freq $dac0_fabric_freq en0 $dac00_en en1 $dac01_en en2 $dac02_en en3 $dac03_en outclkdiv $dac0_outclk_div dataclk $dac0_dataclk vco $dac0_vco multi_sync $dac0_multiSync band $dac0_band refclk_div $dac0_refclk_div outclk_freq $dac0_outclk_freq_noRounding clkSrc $dac0_clkSrc clkDist $dac0_clkDist sliceTotal $dac0_slices vop $dac0_vop coupling $dac0_coupling] :>
+<: dict set dac_slice_data_for_tile_config dac 0 slice 0 settings [dict create  on $dac00_en Data_Width $dac00_Data_Width decim $dac00_decim data $dac00_data mixer_type $dac00_mixer_type mixer $dac00_mixer neg_quad $dac00_neg_quad nco_fcw $dac00_nco_fcw nco_phase_offset $dac00_nco_phase_offset invsinc $dac00_invsinc coarse_mixer_freq $dac00_coarse_freq decoder_ctrl $dac00_decode nyquist $dac00_nyquist output_current $dac_out_cur dac_mode $dac00_mode ll_mode $dac00_ll_mode tdd_rts $dac00_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 0 slice 1 settings [dict create  on $dac01_en Data_Width $dac01_Data_Width decim $dac01_decim data $dac01_data mixer_type $dac01_mixer_type mixer $dac01_mixer neg_quad $dac01_neg_quad nco_fcw $dac01_nco_fcw nco_phase_offset $dac01_nco_phase_offset invsinc $dac01_invsinc coarse_mixer_freq $dac01_coarse_freq decoder_ctrl $dac01_decode nyquist $dac01_nyquist output_current $dac_out_cur dac_mode $dac01_mode ll_mode $dac01_ll_mode tdd_rts $dac01_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 0 slice 2 settings [dict create  on $dac02_en Data_Width $dac02_Data_Width decim $dac02_decim data $dac02_data mixer_type $dac02_mixer_type mixer $dac02_mixer neg_quad $dac02_neg_quad nco_fcw $dac02_nco_fcw nco_phase_offset $dac02_nco_phase_offset invsinc $dac02_invsinc coarse_mixer_freq $dac02_coarse_freq decoder_ctrl $dac02_decode nyquist $dac02_nyquist output_current $dac_out_cur dac_mode $dac02_mode ll_mode $dac02_ll_mode tdd_rts $dac02_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 0 slice 3 settings [dict create  on $dac03_en Data_Width $dac03_Data_Width decim $dac03_decim data $dac03_data mixer_type $dac03_mixer_type mixer $dac03_mixer neg_quad $dac03_neg_quad nco_fcw $dac03_nco_fcw nco_phase_offset $dac03_nco_phase_offset invsinc $dac03_invsinc coarse_mixer_freq $dac03_coarse_freq decoder_ctrl $dac03_decode nyquist $dac03_nyquist output_current $dac_out_cur dac_mode $dac03_mode ll_mode $dac03_ll_mode tdd_rts $dac03_tdd_rts] :>
+<: set DAC0_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$dac0_samp)] :>
+<: set DAC0_XPA_NUM_DACS [get_active_slice $dac00_on $dac01_on $dac02_on $dac03_on 0] :>
+<: if {$ipType < 2} { :>
+<:   if {$dac0_pll_on == 1} { :>
+<:     set DAC0_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set DAC0_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$dac0_pll_on == 1} { :>
+<:     set DAC0_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$dac0_clkSrc == $dac_start} { :>
+<:       set DAC0_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set DAC0_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set dac00_duc [set_duc 0 $dac00_mixer] :>
+<: set dac01_duc [set_duc 1 $dac01_mixer] :>
+<: set dac02_duc [set_duc 2 $dac02_mixer] :>
+<: set dac03_duc [set_duc 3 $dac03_mixer] :>
+<: set DAC0_XPA_NUM_DUCS [expr ($dac00_duc + $dac01_duc + $dac02_duc + $dac03_duc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$DAC0_XPA_NUM_DACS != 0} { :>
+<:     set DAC0_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set DAC0_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$dac00_mixer_type == 2 || $dac01_mixer_type == 2 || $dac02_mixer_type == 2 || $dac03_mixer_type == 2} { :>
+<:     set DAC0_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC0_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set dac_power_param dac 0 param [dict create XPA_SAMPLE_RATE_MSPS $DAC0_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC0_XPA_NUM_DACS XPA_PLL_USED $DAC0_XPA_PLL_USED XPA_NUM_DUCS $DAC0_XPA_NUM_DUCS XPA_CFG0 $DAC0_XPA_CFG0 XPA_CFG1 $DAC0_XPA_CFG1] :>
+<: } else { :>
+<:   set DAC0_XPA_CFG0 [get_xpa_cfg0 $dac00_decim $dac01_decim $dac02_decim $dac03_decim $dac00_en $dac01_en $dac02_en $dac03_en]:>
+<:   set DAC0_XPA_CFG2 [get_xpa_cfg2 $dac00_mode $dac01_mode $dac02_mode $dac03_mode $dac00_en $dac01_en $dac02_en $dac03_en]:>
+<:   if {$dac00_mixer_type == 2 || $dac01_mixer_type == 2 || $dac02_mixer_type == 2 || $dac03_mixer_type == 2} { :>
+<:     set DAC0_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC0_XPA_CFG1 0 :>
+<:   } :>
+<:   set DAC0_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set dac_power_param dac 0 param [dict create XPA_SAMPLE_RATE_MSPS $DAC0_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC0_XPA_NUM_DACS XPA_PLL_USED $DAC0_XPA_PLL_USED XPA_NUM_DUCS $DAC0_XPA_NUM_DUCS XPA_CFG0 $DAC0_XPA_CFG0 XPA_CFG1 $DAC0_XPA_CFG1 XPA_CFG2 $DAC0_XPA_CFG2 XPA_ACTIVE_DUTYCYCLE $DAC0_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Below are all the DAC Tile 5 values :>
+<: set dac1_on [getIntValue "C_DAC1_Enable"] :>
+<: set dac1_slices [getIntValue "C_DAC1_Slices"] :>
+<: set dac1_pll [get_property MODELPARAM_VALUE.C_DAC1_PLL_Enable] :>
+<: if {$dac1_pll} { :>
+<:   set dac1_pll_on 1 :>
+<: } else { :>
+<:   set dac1_pll_on 0 :>
+<: } :>
+<: set dac1_samp [getIntValue "C_DAC1_Sampling_Rate"] :>
+<: set dac1_dataclk [set_datapath_clk $dac1_samp 1 0] :>
+<: set dac1_refclk_freq [getIntValue "C_DAC1_Refclk_Freq"] :>
+<: set dac1_refclk_period [format %.3f [expr (1000.0/$dac1_refclk_freq)]] :>
+<: set dac1_outclk_freq [getIntValue "C_DAC1_Outclk_Freq"] :>
+<: set dac1_outclk_freq_noRounding [get_outclk_noRounding $dac1_samp $dac1_outclk_freq] :>
+<: set dac1_outclk_period [format %.3f [expr (1000.0/$dac1_outclk_freq)]] :>
+<: set dac1_refclk_freq_mult [expr round($dac1_refclk_freq*1000.0)] :>
+<: set dac1_sample_rate_mult [expr round($dac1_samp*1000000.0)] :>
+<: if {$dac_tiles > 1} { :>
+<: dict set dac_outclk_dict dac 1 outclk $dac1_outclk_period:>
+<: dict set tile_dict converter "dac" tile_num 1 on $dac1_on:>
+<: dict set dac_refclk_dict dac 1 refclk $dac1_refclk_period:>
+<: dict set dac_pll_dict dac 1 pll $dac1_pll:>
+<: dict set dac_refclk_freq_dict dac 1 refclk_freq $dac1_refclk_freq_mult:>
+<: dict set dac_sample_rate_dict dac 1 sample_rate $dac1_sample_rate_mult:>
+<: } :>
+<: set dac1_fbdiv [getIntValue "C_DAC1_FBDIV"] :>
+<: set dac1_fbdiv_offset [expr {$dac1_fbdiv-2}] :>
+<: set dac1_outdiv [getIntValue "C_DAC1_Outdiv"] :>
+<: set dac1_outdiv_offset [expr {($dac1_outdiv/2.0)-2}] :>
+<: set dac1_outclk_div [set_outclk_div 0 0 $dac1_samp $dac1_outclk_freq] :>
+<: set dac1_coupling [getIntValue "C_DAC1_Link_Coupling"] :>
+<: set dac1_vco [getIntValue "C_DAC1_Vco"] :>
+<: set dac1_multiSync [get_property MODELPARAM_VALUE.C_DAC1_Multi_Tile_Sync] :>
+<: set dac1_band [getIntValue "C_DAC1_Band"] :>
+<: set dac1_refclk_div [get_property MODELPARAM_VALUE.C_DAC1_Refclk_Div] :>
+<: set dac1_clkSrc [get_property MODELPARAM_VALUE.C_DAC1_Clock_Source] :>
+<: set dac1_clkDist [get_property MODELPARAM_VALUE.C_DAC1_Clock_Dist] :>
+<: set dac1_vop_i [get_property MODELPARAM_VALUE.C_DAC1_VOP] :>
+<: if {$silicon_revision == 0} { :>
+<:   set dac1_vop_i [expr {($dac1_vop_i - 6.4) / 0.025}] :>
+<:   if {$dac1_vop_i > 1023} { :>
+<:     set dac1_vop 1023 :>
+<:   } else { :>
+<:     set dac1_vop [expr {int($dac1_vop_i)}] :>
+<:   } :>
+<: } else { :>
+<:   set dac1_vop_i [expr {($dac1_vop_i - 1.4) / 0.04375}] :>
+<:   if {$dac1_vop_i > 1023} { :>
+<:     set dac1_vop 1023 :>
+<:   } else { :>
+<:     set dac1_vop [expr {int($dac1_vop_i)}] :>
+<:   } :>
+<: } :>
+<: ;# Below are all the DAC 1 Slice 0 values :>
+<: set dac10_en [get_property MODELPARAM_VALUE.C_DAC_Slice10_Enable] :>
+<: if {$dac10_en} { :>
+<:   set dac10_on 1 :>
+<: } else { :>
+<:   set dac10_on 0 :>
+<: } :>
+<: set dac10_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl10] :>
+<: if {$dac10_invsinc} { :>
+<:   set dac10_invsinc_on 1 :>
+<: } else { :>
+<:   set dac10_invsinc_on 0 :>
+<: } :>
+<: set dac10_data [getIntValue "C_DAC_Data_Type10"] :>
+<: set dac10_decim [getIntValue "C_DAC_Interpolation_Mode10"] :>
+<: set dac10_decode [getIntValue "C_DAC_Decoder_Mode10"] :>
+<: set dac10_mixer_type [getIntValue "C_DAC_Mixer_Type10"] :>
+<: set dac10_mixer [getIntValue "C_DAC_Mixer_Mode10"] :>
+<: set dac10_Data_Width [getIntValue "C_DAC_Data_Width10"] :>
+<: set dac10_axis_Width [expr (($dac10_Data_Width*16)-1)] :>
+<: set dac10_nco_freq [getIntValue "C_DAC_NCO_Freq10"] :>
+<: set dac10_mode [getIntValue "C_DAC_Mode10"] :>
+<: set dac10_nco_fcw [get_freq_ctrl_word $dac10_nco_freq $dac1_samp 1 $dac10_mode $ipType] :>
+<: set dac10_nco_phase [getIntValue "C_DAC_NCO_Phase10"] :>
+<: set dac10_nco_phase_offset [get_phase_offset $dac10_nco_phase] :>
+<: set dac10_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature10] :>
+<: set dac10_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq10"] :>
+<: if {$dac10_mixer == 0 || $dac10_mixer == 1 || ($dac10_mixer == 2 && $dac10_data == 1)} { :>
+<:   set dac10_datain_iq 1 :>
+<: } else { :>
+<:   set dac10_datain_iq 0 :>
+<: } :>
+<: set dac10_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac1_samp $dac10_datain_iq $dac10_Data_Width $dac10_decim 0 $dac10_mode] :>
+<: set dac10_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_10]] :>
+<: set dac10_tdd_rts [getIntValue "C_DAC_TDD_RTS10"] :>
+<: if {$dac10_fabric_freq > 0} { :>
+<:   set dac1_fabric_freq $dac10_fabric_freq :>
+<: } :>
+<: set dac10_nyquist [getIntValue "C_DAC_Nyquist10"] :>
+<: if {$dac_tiles > 1} { :>
+<: dict set dac_dict dac 10 enable $dac10_en:>
+<: set printAXIS [printDACaxis $dac10_mixer_type] :>
+<: dict set dac_slice_configs dac 10 settings [dict create Enabled $dac10_on Data $dac10_data Interp $dac10_decim Mixer $dac10_mixer MixerType $dac10_mixer_type Sinc $dac10_invsinc_on PrintAxis $printAXIS AxisWidth $dac10_axis_Width OutCur $dac_out_cur Nyquist $dac10_nyquist multi_sync $dac1_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 1 Slice 1 values :>
+<: set dac11_en [get_property MODELPARAM_VALUE.C_DAC_Slice11_Enable] :>
+<: if {$dac11_en} { :>
+<:   set dac11_on 1 :>
+<: } else { :>
+<:   set dac11_on 0 :>
+<: } :>
+<: set dac11_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl11] :>
+<: if {$dac11_invsinc} { :>
+<:   set dac11_invsinc_on 1 :>
+<: } else { :>
+<:   set dac11_invsinc_on 0 :>
+<: } :>
+<: set dac11_data [getIntValue "C_DAC_Data_Type11"] :>
+<: set dac11_decim [getIntValue "C_DAC_Interpolation_Mode11"] :>
+<: set dac11_decode [getIntValue "C_DAC_Decoder_Mode11"] :>
+<: set dac11_mixer_type [getIntValue "C_DAC_Mixer_Type11"] :>
+<: set dac11_mixer [getIntValue "C_DAC_Mixer_Mode11"] :>
+<: set dac11_Data_Width [getIntValue "C_DAC_Data_Width11"] :>
+<: set dac11_axis_Width [expr (($dac11_Data_Width*16)-1)] :>
+<: set dac11_nco_freq [getIntValue "C_DAC_NCO_Freq11"] :>
+<: set dac11_mode [getIntValue "C_DAC_Mode11"] :>
+<: set dac11_nco_fcw [get_freq_ctrl_word $dac11_nco_freq $dac1_samp 1 $dac11_mode $ipType] :>
+<: set dac11_nco_phase [getIntValue "C_DAC_NCO_Phase11"] :>
+<: set dac11_nco_phase_offset [get_phase_offset $dac11_nco_phase] :>
+<: set dac11_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature11] :>
+<: set dac11_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq11"] :>
+<: if {$dac11_mixer == 0 || $dac11_mixer == 1 || ($dac11_mixer == 2 && $dac11_data == 1)} { :>
+<:   set dac11_datain_iq 1 :>
+<: } else { :>
+<:   set dac11_datain_iq 0 :>
+<: } :>
+<: set dac11_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac1_samp $dac11_datain_iq $dac11_Data_Width $dac11_decim 0 $dac11_mode] :>
+<: set dac11_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_11]] :>
+<: set dac11_tdd_rts [getIntValue "C_DAC_TDD_RTS11"] :>
+<: if {$dac11_fabric_freq < $dac1_fabric_freq && $dac11_fabric_freq > 0 && ($dac11_on == 1 || $dac11_mixer_type != 3)} { :>
+<:   set dac1_fabric_freq $dac11_fabric_freq :>
+<: } :>
+<: set dac11_nyquist [getIntValue "C_DAC_Nyquist11"] :>
+<: if {$dac_tiles > 1} { :>
+<: dict set dac_dict dac 11 enable $dac11_en:>
+<: set printAXIS [printDACaxis $dac11_mixer_type] :>
+<: dict set dac_slice_configs dac 11 settings [dict create Enabled $dac11_on Data $dac11_data Interp $dac11_decim Mixer $dac11_mixer MixerType $dac11_mixer_type Sinc $dac11_invsinc_on PrintAxis $printAXIS AxisWidth $dac11_axis_Width OutCur $dac_out_cur Nyquist $dac11_nyquist multi_sync $dac1_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 1 Slice 2 values :>
+<: set dac12_en [get_property MODELPARAM_VALUE.C_DAC_Slice12_Enable] :>
+<: if {$dac12_en} { :>
+<:   set dac12_on 1 :>
+<: } else { :>
+<:   set dac12_on 0 :>
+<: } :>
+<: set dac12_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl12] :>
+<: if {$dac12_invsinc} { :>
+<:   set dac12_invsinc_on 1 :>
+<: } else { :>
+<:   set dac12_invsinc_on 0 :>
+<: } :>
+<: set dac12_data [getIntValue "C_DAC_Data_Type12"] :>
+<: set dac12_decim [getIntValue "C_DAC_Interpolation_Mode12"] :>
+<: set dac12_decode [getIntValue "C_DAC_Decoder_Mode12"] :>
+<: set dac12_mixer_type [getIntValue "C_DAC_Mixer_Type12"] :>
+<: set dac12_mixer [getIntValue "C_DAC_Mixer_Mode12"] :>
+<: set dac12_Data_Width [getIntValue "C_DAC_Data_Width12"] :>
+<: set dac12_axis_Width [expr (($dac12_Data_Width*16)-1)] :>
+<: set dac12_nco_freq [getIntValue "C_DAC_NCO_Freq12"] :>
+<: set dac12_mode [getIntValue "C_DAC_Mode12"] :>
+<: set dac12_nco_fcw [get_freq_ctrl_word $dac12_nco_freq $dac1_samp 1 $dac12_mode $ipType] :>
+<: set dac12_nco_phase [getIntValue "C_DAC_NCO_Phase12"] :>
+<: set dac12_nco_phase_offset [get_phase_offset $dac12_nco_phase] :>
+<: set dac12_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature12] :>
+<: set dac12_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq12"] :>
+<: if {$dac12_mixer == 0 || $dac12_mixer == 1 || ($dac12_mixer == 2 && $dac12_data == 1)} { :>
+<:   set dac12_datain_iq 1 :>
+<: } else { :>
+<:   set dac12_datain_iq 0 :>
+<: } :>
+<: set dac12_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac1_samp $dac12_datain_iq $dac12_Data_Width $dac12_decim 0 $dac12_mode] :>
+<: set dac12_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_12]] :>
+<: set dac12_tdd_rts [getIntValue "C_DAC_TDD_RTS12"] :>
+<: if {$dac12_fabric_freq < $dac1_fabric_freq && $dac12_fabric_freq > 0 && ($dac12_on == 1 || $dac12_mixer_type != 3)} { :>
+<:   set dac1_fabric_freq $dac12_fabric_freq :>
+<: } :>
+<: set dac12_nyquist [getIntValue "C_DAC_Nyquist12"] :>
+<: if {$dac_tiles > 1} { :>
+<: dict set dac_dict dac 12 enable $dac12_en:>
+<: set printAXIS [printDACaxis $dac12_mixer_type] :>
+<: dict set dac_slice_configs dac 12 settings [dict create Enabled $dac12_on Data $dac12_data Interp $dac12_decim Mixer $dac12_mixer MixerType $dac12_mixer_type Sinc $dac12_invsinc_on PrintAxis $printAXIS AxisWidth $dac12_axis_Width OutCur $dac_out_cur Nyquist $dac12_nyquist multi_sync $dac1_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 1 Slice 3 values :>
+<: set dac13_en [get_property MODELPARAM_VALUE.C_DAC_Slice13_Enable] :>
+<: if {$dac13_en} { :>
+<:   set dac13_on 1 :>
+<: } else { :>
+<:   set dac13_on 0 :>
+<: } :>
+<: set dac13_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl13] :>
+<: if {$dac13_invsinc} { :>
+<:   set dac13_invsinc_on 1 :>
+<: } else { :>
+<:   set dac13_invsinc_on 0 :>
+<: } :>
+<: set dac13_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl13] :>
+<: set dac13_data [getIntValue "C_DAC_Data_Type13"] :>
+<: set dac13_decim [getIntValue "C_DAC_Interpolation_Mode13"] :>
+<: set dac13_decode [getIntValue "C_DAC_Decoder_Mode13"] :>
+<: set dac13_mixer_type [getIntValue "C_DAC_Mixer_Type13"] :>
+<: set dac13_mixer [getIntValue "C_DAC_Mixer_Mode13"] :>
+<: set dac13_Data_Width [getIntValue "C_DAC_Data_Width13"] :>
+<: set dac13_axis_Width [expr (($dac13_Data_Width*16)-1)] :>
+<: set dac13_nco_freq [getIntValue "C_DAC_NCO_Freq13"] :>
+<: set dac13_mode [getIntValue "C_DAC_Mode13"] :>
+<: set dac13_nco_fcw [get_freq_ctrl_word $dac13_nco_freq $dac1_samp 1 $dac13_mode $ipType] :>
+<: set dac13_nco_phase [getIntValue "C_DAC_NCO_Phase13"] :>
+<: set dac13_nco_phase_offset [get_phase_offset $dac13_nco_phase] :>
+<: set dac13_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature13] :>
+<: set dac13_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq13"] :>
+<: if {$dac13_mixer == 0 || $dac13_mixer == 1 || ($dac13_mixer == 2 && $dac13_data == 1)} { :>
+<:   set dac13_datain_iq 1 :>
+<: } else { :>
+<:   set dac13_datain_iq 0 :>
+<: } :>
+<: set dac13_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac1_samp $dac13_datain_iq $dac13_Data_Width $dac13_decim 0 $dac13_mode] :>
+<: set dac13_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_13]] :>
+<: set dac13_tdd_rts [getIntValue "C_DAC_TDD_RTS13"] :>
+<: if {$dac13_fabric_freq < $dac1_fabric_freq && $dac13_fabric_freq > 0 && ($dac13_on == 1 || $dac13_mixer_type != 3)} { :>
+<:   set dac1_fabric_freq $dac13_fabric_freq :>
+<: } :>
+<: set dac13_nyquist [getIntValue "C_DAC_Nyquist13"] :>
+<: if {(($dac10_mode == 1 || $dac10_mode == 2) && $dac10_en) || (($dac11_mode == 1 || $dac11_mode == 2) && $dac11_en) || (($dac12_mode == 1 || $dac12_mode == 2) && $dac12_en) || (($dac13_mode == 1 || $dac13_mode == 2) && $dac13_en)} { :>
+<:  set dac1_fabric_freq [expr {$dac1_fabric_freq / 2}] :>
+<: } :>
+<: if {$dac_tiles > 1} { :>
+<: dict set dac_dict dac 13 enable $dac13_en:>
+<: set printAXIS [printDACaxis $dac13_mixer_type] :>
+<: dict set dac_slice_configs dac 13 settings [dict create Enabled $dac13_on Data $dac13_data Interp $dac13_decim Mixer $dac13_mixer MixerType $dac13_mixer_type Sinc $dac13_invsinc_on PrintAxis $printAXIS AxisWidth $dac13_axis_Width OutCur $dac_out_cur Nyquist $dac13_nyquist multi_sync $dac1_multiSync] :>
+<: set dac1_axis_aclk_freq [getIntValue "C_DAC1_Fabric_Freq"] :>
+<: set dac1_axis_aclk_period [format %.3f [expr (1000/$dac1_axis_aclk_freq)]] :>
+<: dict set dac_axis_dict dac 1 axis_aclk $dac1_axis_aclk_period:>
+<: } :>
+<: dict set dac_tile_data_for_tile_config dac 1 settings [dict create fbdiv $dac1_fbdiv_offset outdiv $dac1_outdiv pll $dac1_pll fabric_freq $dac1_fabric_freq en0 $dac10_en en1 $dac11_en en2 $dac12_en en3 $dac13_en outclkdiv $dac1_outclk_div dataclk $dac1_dataclk vco $dac1_vco multi_sync $dac1_multiSync band $dac1_band refclk_div $dac1_refclk_div outclk_freq $dac1_outclk_freq_noRounding clkSrc $dac1_clkSrc clkDist $dac1_clkDist sliceTotal $dac1_slices vop $dac1_vop coupling $dac1_coupling] :>
+<: dict set dac_slice_data_for_tile_config dac 1 slice 0 settings [dict create  on $dac10_en Data_Width $dac10_Data_Width decim $dac10_decim data $dac10_data mixer_type $dac10_mixer_type mixer $dac10_mixer neg_quad $dac10_neg_quad nco_fcw $dac10_nco_fcw nco_phase_offset $dac10_nco_phase_offset invsinc $dac10_invsinc coarse_mixer_freq $dac10_coarse_freq decoder_ctrl $dac10_decode nyquist $dac10_nyquist output_current $dac_out_cur dac_mode $dac10_mode ll_mode $dac10_ll_mode tdd_rts $dac10_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 1 slice 1 settings [dict create  on $dac11_en Data_Width $dac11_Data_Width decim $dac11_decim data $dac11_data mixer_type $dac11_mixer_type mixer $dac11_mixer neg_quad $dac11_neg_quad nco_fcw $dac11_nco_fcw nco_phase_offset $dac11_nco_phase_offset invsinc $dac11_invsinc coarse_mixer_freq $dac11_coarse_freq decoder_ctrl $dac11_decode nyquist $dac11_nyquist output_current $dac_out_cur dac_mode $dac11_mode ll_mode $dac11_ll_mode tdd_rts $dac11_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 1 slice 2 settings [dict create  on $dac12_en Data_Width $dac12_Data_Width decim $dac12_decim data $dac12_data mixer_type $dac12_mixer_type mixer $dac12_mixer neg_quad $dac12_neg_quad nco_fcw $dac12_nco_fcw nco_phase_offset $dac12_nco_phase_offset invsinc $dac12_invsinc coarse_mixer_freq $dac12_coarse_freq decoder_ctrl $dac12_decode nyquist $dac12_nyquist output_current $dac_out_cur dac_mode $dac12_mode ll_mode $dac12_ll_mode tdd_rts $dac12_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 1 slice 3 settings [dict create  on $dac13_en Data_Width $dac13_Data_Width decim $dac13_decim data $dac13_data mixer_type $dac13_mixer_type mixer $dac13_mixer neg_quad $dac13_neg_quad nco_fcw $dac13_nco_fcw nco_phase_offset $dac13_nco_phase_offset invsinc $dac13_invsinc coarse_mixer_freq $dac13_coarse_freq decoder_ctrl $dac13_decode nyquist $dac13_nyquist output_current $dac_out_cur dac_mode $dac13_mode ll_mode $dac13_ll_mode tdd_rts $dac13_tdd_rts] :>
+<: set DAC1_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$dac1_samp)] :>
+<: set DAC1_XPA_NUM_DACS [get_active_slice $dac10_on $dac11_on $dac12_on $dac13_on 0] :>
+<: if {$ipType < 2} { :>
+<:   if {$dac1_pll_on == 1} { :>
+<:     set DAC1_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set DAC1_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$dac1_pll_on == 1} { :>
+<:     set DAC1_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$dac1_clkSrc == [expr {$dac_start + 1}]} { :>
+<:       set DAC1_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set DAC1_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set dac10_duc [set_duc 0 $dac10_mixer] :>
+<: set dac11_duc [set_duc 1 $dac11_mixer] :>
+<: set dac12_duc [set_duc 2 $dac12_mixer] :>
+<: set dac13_duc [set_duc 3 $dac13_mixer] :>
+<: set DAC1_XPA_NUM_DUCS [expr ($dac10_duc + $dac11_duc + $dac12_duc + $dac13_duc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$DAC1_XPA_NUM_DACS != 0} { :>
+<:     set DAC1_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set DAC1_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$dac10_mixer_type == 2 || $dac11_mixer_type == 2 || $dac12_mixer_type == 2 || $dac13_mixer_type == 2} { :>
+<:     set DAC1_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC1_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set dac_power_param dac 1 param [dict create XPA_SAMPLE_RATE_MSPS $DAC1_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC1_XPA_NUM_DACS XPA_PLL_USED $DAC1_XPA_PLL_USED XPA_NUM_DUCS $DAC1_XPA_NUM_DUCS XPA_CFG0 $DAC1_XPA_CFG0 XPA_CFG1 $DAC1_XPA_CFG1] :>
+<: } else { :>
+<:   set DAC1_XPA_CFG0 [get_xpa_cfg0 $dac10_decim $dac11_decim $dac12_decim $dac13_decim $dac10_en $dac11_en $dac12_en $dac13_en]:>
+<:   set DAC1_XPA_CFG2 [get_xpa_cfg2 $dac10_mode $dac11_mode $dac12_mode $dac13_mode $dac10_en $dac11_en $dac12_en $dac13_en]:>
+<:   if {$dac10_mixer_type == 2 || $dac11_mixer_type == 2 || $dac12_mixer_type == 2 || $dac13_mixer_type == 2} { :>
+<:     set DAC1_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC1_XPA_CFG1 0 :>
+<:   } :>
+<:   set DAC1_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set dac_power_param dac 1 param [dict create XPA_SAMPLE_RATE_MSPS $DAC1_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC1_XPA_NUM_DACS XPA_PLL_USED $DAC1_XPA_PLL_USED XPA_NUM_DUCS $DAC1_XPA_NUM_DUCS XPA_CFG0 $DAC1_XPA_CFG0 XPA_CFG1 $DAC1_XPA_CFG1 XPA_CFG2 $DAC1_XPA_CFG2 XPA_ACTIVE_DUTYCYCLE $DAC1_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Below are all the DAC Tile 6 values :>
+<: set dac2_on [getIntValue "C_DAC2_Enable"] :>
+<: set dac2_slices [getIntValue "C_DAC2_Slices"] :>
+<: set dac2_pll [get_property MODELPARAM_VALUE.C_DAC2_PLL_Enable] :>
+<: if {$dac2_pll} { :>
+<:   set dac2_pll_on 1 :>
+<: } else { :>
+<:   set dac2_pll_on 0 :>
+<: } :>
+<: set dac2_samp [getIntValue "C_DAC2_Sampling_Rate"] :>
+<: set dac2_dataclk [set_datapath_clk $dac2_samp 1 0] :>
+<: set dac2_refclk_freq [getIntValue "C_DAC2_Refclk_Freq"] :>
+<: set dac2_refclk_period [format %.3f [expr (1000.0/$dac2_refclk_freq)]] :>
+<: set dac2_outclk_freq [getIntValue "C_DAC2_Outclk_Freq"] :>
+<: set dac2_outclk_freq_noRounding [get_outclk_noRounding $dac2_samp $dac2_outclk_freq] :>
+<: set dac2_outclk_period [format %.3f [expr (1000.0/$dac2_outclk_freq)]] :>
+<: set dac2_refclk_freq_mult [expr round($dac2_refclk_freq*1000.0)] :>
+<: set dac2_sample_rate_mult [expr round($dac2_samp*1000000.0)] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_outclk_dict dac 2 outclk $dac2_outclk_period:>
+<: dict set tile_dict converter "dac" tile_num 2 on $dac2_on:>
+<: dict set dac_refclk_dict dac 2 refclk $dac2_refclk_period:>
+<: dict set dac_pll_dict dac 2 pll $dac2_pll:>
+<: dict set dac_refclk_freq_dict dac 2 refclk_freq $dac2_refclk_freq_mult:>
+<: dict set dac_sample_rate_dict dac 2 sample_rate $dac2_sample_rate_mult:>
+<: } :>
+<: set dac2_fbdiv [getIntValue "C_DAC2_FBDIV"] :>
+<: set dac2_fbdiv_offset [expr {$dac2_fbdiv-2}] :>
+<: set dac2_outdiv [getIntValue "C_DAC2_Outdiv"] :>
+<: set dac2_outdiv_offset [expr {($dac2_outdiv/2.0)-2}] :>
+<: set dac2_outclk_div [set_outclk_div 0 0 $dac2_samp $dac2_outclk_freq] :>
+<: set dac2_coupling [getIntValue "C_DAC2_Link_Coupling"] :>
+<: set dac2_vco [getIntValue "C_DAC2_Vco"] :>
+<: set dac2_multiSync [get_property MODELPARAM_VALUE.C_DAC2_Multi_Tile_Sync] :>
+<: set dac2_band [getIntValue "C_DAC2_Band"] :>
+<: set dac2_refclk_div [get_property MODELPARAM_VALUE.C_DAC2_Refclk_Div] :>
+<: set dac2_clkSrc [get_property MODELPARAM_VALUE.C_DAC2_Clock_Source] :>
+<: set dac2_clkDist [get_property MODELPARAM_VALUE.C_DAC2_Clock_Dist] :>
+<: set dac2_vop_i [get_property MODELPARAM_VALUE.C_DAC2_VOP] :>
+<: if {$silicon_revision == 0} { :>
+<:   set dac2_vop_i [expr {($dac2_vop_i - 6.4) / 0.025}] :>
+<:   if {$dac2_vop_i > 1023} { :>
+<:     set dac2_vop 1023 :>
+<:   } else { :>
+<:     set dac2_vop [expr {int($dac2_vop_i)}] :>
+<:   } :>
+<: } else { :>
+<:   set dac2_vop_i [expr {($dac2_vop_i - 1.4) / 0.04375}] :>
+<:   if {$dac2_vop_i > 1023} { :>
+<:     set dac2_vop 1023 :>
+<:   } else { :>
+<:     set dac2_vop [expr {int($dac2_vop_i)}] :>
+<:   } :>
+<: } :>
+<: ;# Below are all the DAC 2 Slice 0 values :>
+<: set dac20_en [get_property MODELPARAM_VALUE.C_DAC_Slice20_Enable] :>
+<: if {$dac20_en} { :>
+<:   set dac20_on 1 :>
+<: } else { :>
+<:   set dac20_on 0 :>
+<: } :>
+<: set dac20_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl20] :>
+<: if {$dac20_invsinc} { :>
+<:   set dac20_invsinc_on 1 :>
+<: } else { :>
+<:   set dac20_invsinc_on 0 :>
+<: } :>
+<: set dac20_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl20] :>
+<: set dac20_data [getIntValue "C_DAC_Data_Type20"] :>
+<: set dac20_decim [getIntValue "C_DAC_Interpolation_Mode20"] :>
+<: set dac20_decode [getIntValue "C_DAC_Decoder_Mode20"] :>
+<: set dac20_mixer_type [getIntValue "C_DAC_Mixer_Type20"] :>
+<: set dac20_mixer [getIntValue "C_DAC_Mixer_Mode20"] :>
+<: set dac20_Data_Width [getIntValue "C_DAC_Data_Width20"] :>
+<: set dac20_axis_Width [expr (($dac20_Data_Width*16)-1)] :>
+<: set dac20_nco_freq [getIntValue "C_DAC_NCO_Freq20"] :>
+<: set dac20_mode [getIntValue "C_DAC_Mode20"] :>
+<: set dac20_nco_fcw [get_freq_ctrl_word $dac20_nco_freq $dac2_samp 1 $dac20_mode $ipType] :>
+<: set dac20_nco_phase [getIntValue "C_DAC_NCO_Phase20"] :>
+<: set dac20_nco_phase_offset [get_phase_offset $dac20_nco_phase] :>
+<: set dac20_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature20] :>
+<: set dac20_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq20"] :>
+<: if {$dac20_mixer == 0 || $dac20_mixer == 1 || ($dac20_mixer == 2 && $dac20_data == 1)} { :>
+<:   set dac20_datain_iq 1 :>
+<: } else { :>
+<:   set dac20_datain_iq 0 :>
+<: } :>
+<: set dac20_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac2_samp $dac20_datain_iq $dac20_Data_Width $dac20_decim 0 $dac20_mode] :>
+<: set dac20_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_20]] :>
+<: set dac20_tdd_rts [getIntValue "C_DAC_TDD_RTS20"] :>
+<: if {$dac20_fabric_freq > 0} { :>
+<:   set dac2_fabric_freq $dac20_fabric_freq :>
+<: } :>
+<: set dac20_nyquist [getIntValue "C_DAC_Nyquist20"] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 20 enable $dac20_en:>
+<: set printAXIS [printDACaxis $dac20_mixer_type] :>
+<: dict set dac_slice_configs dac 20 settings [dict create Enabled $dac20_on Data $dac20_data Interp $dac20_decim Mixer $dac20_mixer MixerType $dac20_mixer_type Sinc $dac20_invsinc_on PrintAxis $printAXIS AxisWidth $dac20_axis_Width OutCur $dac_out_cur Nyquist $dac20_nyquist multi_sync $dac2_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 2 Slice 1 values :>
+<: set dac21_en [get_property MODELPARAM_VALUE.C_DAC_Slice21_Enable] :>
+<: if {$dac21_en} { :>
+<:   set dac21_on 1 :>
+<: } else { :>
+<:   set dac21_on 0 :>
+<: } :>
+<: set dac21_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl21] :>
+<: if {$dac21_invsinc} { :>
+<:   set dac21_invsinc_on 1 :>
+<: } else { :>
+<:   set dac21_invsinc_on 0 :>
+<: } :>
+<: set dac21_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl21] :>
+<: set dac21_data [getIntValue "C_DAC_Data_Type21"] :>
+<: set dac21_decim [getIntValue "C_DAC_Interpolation_Mode21"] :>
+<: set dac21_decode [getIntValue "C_DAC_Decoder_Mode21"] :>
+<: set dac21_mixer_type [getIntValue "C_DAC_Mixer_Type21"] :>
+<: set dac21_mixer [getIntValue "C_DAC_Mixer_Mode21"] :>
+<: set dac21_Data_Width [getIntValue "C_DAC_Data_Width21"] :>
+<: set dac21_axis_Width [expr (($dac21_Data_Width*16)-1)] :>
+<: set dac21_nco_freq [getIntValue "C_DAC_NCO_Freq21"] :>
+<: set dac21_mode [getIntValue "C_DAC_Mode21"] :>
+<: set dac21_nco_fcw [get_freq_ctrl_word $dac21_nco_freq $dac2_samp 1 $dac21_mode $ipType] :>
+<: set dac21_nco_phase [getIntValue "C_DAC_NCO_Phase21"] :>
+<: set dac21_nco_phase_offset [get_phase_offset $dac21_nco_phase] :>
+<: set dac21_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature21] :>
+<: set dac21_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq21"] :>
+<: if {$dac21_mixer == 0 || $dac21_mixer == 1 || ($dac21_mixer == 2 && $dac21_data == 1)} { :>
+<:   set dac21_datain_iq 1 :>
+<: } else { :>
+<:   set dac21_datain_iq 0 :>
+<: } :>
+<: set dac21_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac2_samp $dac21_datain_iq $dac21_Data_Width $dac21_decim 0 $dac21_mode] :>
+<: set dac21_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_21]] :>
+<: set dac21_tdd_rts [getIntValue "C_DAC_TDD_RTS21"] :>
+<: if {$dac21_fabric_freq < $dac2_fabric_freq && $dac21_fabric_freq > 0 && ($dac21_on == 1 || $dac21_mixer_type != 3)} { :>
+<:   set dac2_fabric_freq $dac21_fabric_freq :>
+<: } :>
+<: set dac21_nyquist [getIntValue "C_DAC_Nyquist21"] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 21 enable $dac21_en:>
+<: set printAXIS [printDACaxis $dac21_mixer_type] :>
+<: dict set dac_slice_configs dac 21 settings [dict create Enabled $dac21_on Data $dac21_data Interp $dac21_decim Mixer $dac21_mixer MixerType $dac21_mixer_type Sinc $dac21_invsinc_on PrintAxis $printAXIS AxisWidth $dac21_axis_Width OutCur $dac_out_cur Nyquist $dac21_nyquist multi_sync $dac2_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 2 Slice 2 values :>
+<: set dac22_en [get_property MODELPARAM_VALUE.C_DAC_Slice22_Enable] :>
+<: if {$dac22_en} { :>
+<:   set dac22_on 1 :>
+<: } else { :>
+<:   set dac22_on 0 :>
+<: } :>
+<: set dac22_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl22] :>
+<: if {$dac22_invsinc} { :>
+<:   set dac22_invsinc_on 1 :>
+<: } else { :>
+<:   set dac22_invsinc_on 0 :>
+<: } :>
+<: set dac22_data [getIntValue "C_DAC_Data_Type22"] :>
+<: set dac22_decim [getIntValue "C_DAC_Interpolation_Mode22"] :>
+<: set dac22_decode [getIntValue "C_DAC_Decoder_Mode22"] :>
+<: set dac22_mixer_type [getIntValue "C_DAC_Mixer_Type22"] :>
+<: set dac22_mixer [getIntValue "C_DAC_Mixer_Mode22"] :>
+<: set dac22_Data_Width [getIntValue "C_DAC_Data_Width22"] :>
+<: set dac22_axis_Width [expr (($dac22_Data_Width*16)-1)] :>
+<: set dac22_nco_freq [getIntValue "C_DAC_NCO_Freq22"] :>
+<: set dac22_mode [getIntValue "C_DAC_Mode22"] :>
+<: set dac22_nco_fcw [get_freq_ctrl_word $dac22_nco_freq $dac2_samp 1 $dac22_mode $ipType] :>
+<: set dac22_nco_phase [getIntValue "C_DAC_NCO_Phase22"] :>
+<: set dac22_nco_phase_offset [get_phase_offset $dac22_nco_phase] :>
+<: set dac22_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature22] :>
+<: set dac22_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq22"] :>
+<: if {$dac22_mixer == 0 || $dac22_mixer == 1 || ($dac22_mixer == 2 && $dac22_data == 1)} { :>
+<:   set dac22_datain_iq 1 :>
+<: } else { :>
+<:   set dac22_datain_iq 0 :>
+<: } :>
+<: set dac22_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac2_samp $dac22_datain_iq $dac22_Data_Width $dac22_decim 0 $dac22_mode] :>
+<: set dac22_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_22]] :>
+<: set dac22_tdd_rts [getIntValue "C_DAC_TDD_RTS22"] :>
+<: if {$dac22_fabric_freq < $dac2_fabric_freq && $dac22_fabric_freq > 0 && ($dac22_on == 1 || $dac22_mixer_type != 3)} { :>
+<:   set dac2_fabric_freq $dac22_fabric_freq :>
+<: } :>
+<: set dac22_nyquist [getIntValue "C_DAC_Nyquist22"] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 22 enable $dac22_en:>
+<: set printAXIS [printDACaxis $dac22_mixer_type] :>
+<: dict set dac_slice_configs dac 22 settings [dict create Enabled $dac22_on Data $dac22_data Interp $dac22_decim Mixer $dac22_mixer MixerType $dac22_mixer_type Sinc $dac22_invsinc_on PrintAxis $printAXIS AxisWidth $dac22_axis_Width OutCur $dac_out_cur Nyquist $dac22_nyquist multi_sync $dac2_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 2 Slice 3 values :>
+<: set dac23_en [get_property MODELPARAM_VALUE.C_DAC_Slice23_Enable] :>
+<: if {$dac23_en} { :>
+<:   set dac23_on 1 :>
+<: } else { :>
+<:   set dac23_on 0 :>
+<: } :>
+<: set dac23_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl23] :>
+<: if {$dac23_invsinc} { :>
+<:   set dac23_invsinc_on 1 :>
+<: } else { :>
+<:   set dac23_invsinc_on 0 :>
+<: } :>
+<: set dac23_data [getIntValue "C_DAC_Data_Type23"] :>
+<: set dac23_decim [getIntValue "C_DAC_Interpolation_Mode23"] :>
+<: set dac23_decode [getIntValue "C_DAC_Decoder_Mode23"] :>
+<: set dac23_mixer_type [getIntValue "C_DAC_Mixer_Type23"] :>
+<: set dac23_mixer [getIntValue "C_DAC_Mixer_Mode23"] :>
+<: set dac23_Data_Width [getIntValue "C_DAC_Data_Width23"] :>
+<: set dac23_axis_Width [expr (($dac23_Data_Width*16)-1)] :>
+<: set dac23_nco_freq [getIntValue "C_DAC_NCO_Freq23"] :>
+<: set dac23_mode [getIntValue "C_DAC_Mode23"] :>
+<: set dac23_nco_fcw [get_freq_ctrl_word $dac23_nco_freq $dac2_samp 1 $dac23_mode $ipType] :>
+<: set dac23_nco_phase [getIntValue "C_DAC_NCO_Phase23"] :>
+<: set dac23_nco_phase_offset [get_phase_offset $dac23_nco_phase] :>
+<: set dac23_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature23] :>
+<: set dac23_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq23"] :>
+<: if {$dac23_mixer == 0 || $dac23_mixer == 1 || ($dac23_mixer == 2 && $dac23_data == 1)} { :>
+<:   set dac23_datain_iq 1 :>
+<: } else { :>
+<:   set dac23_datain_iq 0 :>
+<: } :>
+<: set dac23_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac2_samp $dac23_datain_iq $dac23_Data_Width $dac23_decim 0 $dac23_mode] :>
+<: set dac23_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_23]] :>
+<: set dac23_tdd_rts [getIntValue "C_DAC_TDD_RTS23"] :>
+<: if {$dac23_fabric_freq < $dac2_fabric_freq && $dac23_fabric_freq > 0 && ($dac23_on == 1 || $dac23_mixer_type != 3)} { :>
+<:   set dac2_fabric_freq $dac23_fabric_freq :>
+<: } :>
+<: set dac23_nyquist [getIntValue "C_DAC_Nyquist23"] :>
+<: if {(($dac20_mode == 1 || $dac20_mode == 2) && $dac20_en) || (($dac21_mode == 1 || $dac21_mode == 2) && $dac21_en) || (($dac22_mode == 1 || $dac22_mode == 2) && $dac22_en) || (($dac23_mode == 1 || $dac23_mode == 2) && $dac23_en)} { :>
+<:  set dac2_fabric_freq [expr {$dac2_fabric_freq / 2}] :>
+<: } :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 23 enable $dac23_en:>
+<: set printAXIS [printDACaxis $dac23_mixer_type] :>
+<: dict set dac_slice_configs dac 23 settings [dict create Enabled $dac23_on Data $dac23_data Interp $dac23_decim Mixer $dac23_mixer MixerType $dac23_mixer_type Sinc $dac23_invsinc_on PrintAxis $printAXIS AxisWidth $dac23_axis_Width OutCur $dac_out_cur Nyquist $dac23_nyquist multi_sync $dac2_multiSync] :>
+<: set dac2_axis_aclk_freq [getIntValue "C_DAC2_Fabric_Freq"] :>
+<: set dac2_axis_aclk_period [format %.3f [expr (1000/$dac2_axis_aclk_freq)]] :>
+<: dict set dac_axis_dict dac 2 axis_aclk $dac2_axis_aclk_period:>
+<: } :>
+<: dict set dac_tile_data_for_tile_config dac 2 settings [dict create fbdiv $dac2_fbdiv_offset outdiv $dac2_outdiv pll $dac2_pll fabric_freq $dac2_fabric_freq en0 $dac20_en en1 $dac21_en en2 $dac22_en en3 $dac23_en outclkdiv $dac2_outclk_div dataclk $dac2_dataclk vco $dac2_vco multi_sync $dac2_multiSync band $dac2_band refclk_div $dac2_refclk_div outclk_freq $dac2_outclk_freq_noRounding clkSrc $dac2_clkSrc clkDist $dac2_clkDist sliceTotal $dac2_slices vop $dac2_vop coupling $dac2_coupling] :>
+<: dict set dac_slice_data_for_tile_config dac 2 slice 0 settings [dict create  on $dac20_en Data_Width $dac20_Data_Width decim $dac20_decim data $dac20_data mixer_type $dac20_mixer_type mixer $dac20_mixer neg_quad $dac20_neg_quad nco_fcw $dac20_nco_fcw nco_phase_offset $dac20_nco_phase_offset invsinc $dac20_invsinc coarse_mixer_freq $dac20_coarse_freq decoder_ctrl $dac20_decode nyquist $dac20_nyquist output_current $dac_out_cur dac_mode $dac20_mode ll_mode $dac20_ll_mode tdd_rts $dac20_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 2 slice 1 settings [dict create  on $dac21_en Data_Width $dac21_Data_Width decim $dac21_decim data $dac21_data mixer_type $dac21_mixer_type mixer $dac21_mixer neg_quad $dac21_neg_quad nco_fcw $dac21_nco_fcw nco_phase_offset $dac21_nco_phase_offset invsinc $dac21_invsinc coarse_mixer_freq $dac21_coarse_freq decoder_ctrl $dac21_decode nyquist $dac21_nyquist output_current $dac_out_cur dac_mode $dac21_mode ll_mode $dac21_ll_mode tdd_rts $dac21_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 2 slice 2 settings [dict create  on $dac22_en Data_Width $dac22_Data_Width decim $dac22_decim data $dac22_data mixer_type $dac22_mixer_type mixer $dac22_mixer neg_quad $dac22_neg_quad nco_fcw $dac22_nco_fcw nco_phase_offset $dac22_nco_phase_offset invsinc $dac22_invsinc coarse_mixer_freq $dac22_coarse_freq decoder_ctrl $dac22_decode nyquist $dac22_nyquist output_current $dac_out_cur dac_mode $dac22_mode ll_mode $dac22_ll_mode tdd_rts $dac22_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 2 slice 3 settings [dict create  on $dac23_en Data_Width $dac23_Data_Width decim $dac23_decim data $dac23_data mixer_type $dac23_mixer_type mixer $dac23_mixer neg_quad $dac23_neg_quad nco_fcw $dac23_nco_fcw nco_phase_offset $dac23_nco_phase_offset invsinc $dac23_invsinc coarse_mixer_freq $dac23_coarse_freq decoder_ctrl $dac23_decode nyquist $dac23_nyquist output_current $dac_out_cur dac_mode $dac23_mode ll_mode $dac23_ll_mode tdd_rts $dac23_tdd_rts] :>
+<: set DAC2_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$dac2_samp)] :>
+<: set DAC2_XPA_NUM_DACS [get_active_slice $dac20_on $dac21_on $dac22_on $dac23_on 0] :>
+<: if {$ipType < 2} { :>
+<:   if {$dac2_pll_on == 1} { :>
+<:     set DAC2_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set DAC2_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$dac2_pll_on == 1} { :>
+<:     set DAC2_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$dac2_clkSrc == [expr {$dac_start + 2}]} { :>
+<:       set DAC2_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set DAC2_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set dac20_duc [set_duc 0 $dac20_mixer] :>
+<: set dac21_duc [set_duc 1 $dac21_mixer] :>
+<: set dac22_duc [set_duc 2 $dac22_mixer] :>
+<: set dac23_duc [set_duc 3 $dac23_mixer] :>
+<: set DAC2_XPA_NUM_DUCS [expr ($dac20_duc + $dac21_duc + $dac22_duc + $dac23_duc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$DAC2_XPA_NUM_DACS != 0} { :>
+<:     set DAC2_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set DAC2_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$dac20_mixer_type == 2 || $dac21_mixer_type == 2 || $dac22_mixer_type == 2 || $dac23_mixer_type == 2} { :>
+<:     set DAC2_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC2_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set dac_power_param dac 2 param [dict create XPA_SAMPLE_RATE_MSPS $DAC2_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC2_XPA_NUM_DACS XPA_PLL_USED $DAC2_XPA_PLL_USED XPA_NUM_DUCS $DAC2_XPA_NUM_DUCS XPA_CFG0 $DAC2_XPA_CFG0 XPA_CFG1 $DAC2_XPA_CFG1] :>
+<: } else { :>
+<:   set DAC2_XPA_CFG0 [get_xpa_cfg0 $dac20_decim $dac21_decim $dac22_decim $dac23_decim $dac20_en $dac21_en $dac22_en $dac23_en]:>
+<:   set DAC2_XPA_CFG2 [get_xpa_cfg2 $dac20_mode $dac21_mode $dac22_mode $dac23_mode $dac20_en $dac21_en $dac22_en $dac23_en]:>
+<:   if {$dac20_mixer_type == 2 || $dac21_mixer_type == 2 || $dac22_mixer_type == 2 || $dac23_mixer_type == 2} { :>
+<:     set DAC2_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC2_XPA_CFG1 0 :>
+<:   } :>
+<:   set DAC2_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set dac_power_param dac 2 param [dict create XPA_SAMPLE_RATE_MSPS $DAC2_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC2_XPA_NUM_DACS XPA_PLL_USED $DAC2_XPA_PLL_USED XPA_NUM_DUCS $DAC2_XPA_NUM_DUCS XPA_CFG0 $DAC2_XPA_CFG0 XPA_CFG1 $DAC2_XPA_CFG1 XPA_CFG2 $DAC2_XPA_CFG2 XPA_ACTIVE_DUTYCYCLE $DAC2_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Below are all the DAC Tile 7 values :>
+<: set dac3_on [getIntValue "C_DAC3_Enable"] :>
+<: set dac3_slices [getIntValue "C_DAC3_Slices"] :>
+<: set dac3_pll [get_property MODELPARAM_VALUE.C_DAC3_PLL_Enable] :>
+<: if {$dac3_pll} { :>
+<:   set dac3_pll_on 1 :>
+<: } else { :>
+<:   set dac3_pll_on 0 :>
+<: } :>
+<: set dac3_samp [getIntValue "C_DAC3_Sampling_Rate"] :>
+<: set dac3_dataclk [set_datapath_clk $dac3_samp 1 0] :>
+<: set dac3_refclk_freq [getIntValue "C_DAC3_Refclk_Freq"] :>
+<: set dac3_refclk_period [format %.3f [expr (1000.0/$dac3_refclk_freq)]] :>
+<: set dac3_outclk_freq [getIntValue "C_DAC3_Outclk_Freq"] :>
+<: set dac3_outclk_freq_noRounding [get_outclk_noRounding $dac3_samp $dac3_outclk_freq] :>
+<: set dac3_outclk_period [format %.3f [expr (1000.0/$dac3_outclk_freq)]] :>
+<: set dac3_refclk_freq_mult [expr round($dac3_refclk_freq*1000.0)] :>
+<: set dac3_sample_rate_mult [expr round($dac3_samp*1000000.0)] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_outclk_dict dac 3 outclk $dac3_outclk_period:>
+<: dict set tile_dict converter "dac" tile_num 3 on $dac3_on:>
+<: dict set dac_refclk_dict dac 3 refclk $dac3_refclk_period:>
+<: dict set dac_pll_dict dac 3 pll $dac3_pll:>
+<: dict set dac_refclk_freq_dict dac 3 refclk_freq $dac3_refclk_freq_mult:>
+<: dict set dac_sample_rate_dict dac 3 sample_rate $dac3_sample_rate_mult:>
+<: } :>
+<: set dac3_fbdiv [getIntValue "C_DAC3_FBDIV"] :>
+<: set dac3_fbdiv_offset [expr {$dac3_fbdiv-2}] :>
+<: set dac3_outdiv [getIntValue "C_DAC3_Outdiv"] :>
+<: set dac3_outdiv_offset [expr {($dac3_outdiv/2.0)-2}] :>
+<: set dac3_outclk_div [set_outclk_div 0 0 $dac3_samp $dac3_outclk_freq] :>
+<: set dac3_coupling [getIntValue "C_DAC3_Link_Coupling"] :>
+<: set dac3_vco [getIntValue "C_DAC3_Vco"] :>
+<: set dac3_multiSync [get_property MODELPARAM_VALUE.C_DAC3_Multi_Tile_Sync] :>
+<: set dac3_band [getIntValue "C_DAC3_Band"] :>
+<: set dac3_refclk_div [get_property MODELPARAM_VALUE.C_DAC3_Refclk_Div] :>
+<: set dac3_clkSrc [get_property MODELPARAM_VALUE.C_DAC3_Clock_Source] :>
+<: set dac3_clkDist [get_property MODELPARAM_VALUE.C_DAC3_Clock_Dist] :>
+<: set dac3_vop_i [get_property MODELPARAM_VALUE.C_DAC3_VOP] :>
+<: if {$silicon_revision == 0} { :>
+<:   set dac3_vop_i [expr {($dac3_vop_i - 6.4) / 0.025}] :>
+<:   if {$dac3_vop_i > 1023} { :>
+<:     set dac3_vop 1023 :>
+<:   } else { :>
+<:     set dac3_vop [expr {int($dac3_vop_i)}] :>
+<:   } :>
+<: } else { :>
+<:   set dac3_vop_i [expr {($dac3_vop_i - 1.4) / 0.04375}] :>
+<:   if {$dac3_vop_i > 1023} { :>
+<:     set dac3_vop 1023 :>
+<:   } else { :>
+<:     set dac3_vop [expr {int($dac3_vop_i)}] :>
+<:   } :>
+<: } :>
+<: ;# Below are all the DAC 3 Slice 0 values :>
+<: set dac30_en [get_property MODELPARAM_VALUE.C_DAC_Slice30_Enable] :>
+<: if {$dac30_en} { :>
+<:   set dac30_on 1 :>
+<: } else { :>
+<:   set dac30_on 0 :>
+<: } :>
+<: set dac30_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl30] :>
+<: if {$dac30_invsinc} { :>
+<:   set dac30_invsinc_on 1 :>
+<: } else { :>
+<:   set dac30_invsinc_on 0 :>
+<: } :>
+<: set dac30_data [getIntValue "C_DAC_Data_Type30"] :>
+<: set dac30_decim [getIntValue "C_DAC_Interpolation_Mode30"] :>
+<: set dac30_decode [getIntValue "C_DAC_Decoder_Mode30"] :>
+<: set dac30_mixer_type [getIntValue "C_DAC_Mixer_Type30"] :>
+<: set dac30_mixer [getIntValue "C_DAC_Mixer_Mode30"] :>
+<: set dac30_Data_Width [getIntValue "C_DAC_Data_Width30"] :>
+<: set dac30_axis_Width [expr (($dac30_Data_Width*16)-1)] :>
+<: set dac30_nco_freq [getIntValue "C_DAC_NCO_Freq30"] :>
+<: set dac30_mode [getIntValue "C_DAC_Mode30"] :>
+<: set dac30_nco_fcw [get_freq_ctrl_word $dac30_nco_freq $dac3_samp 1 $dac30_mode $ipType] :>
+<: set dac30_nco_phase [getIntValue "C_DAC_NCO_Phase30"] :>
+<: set dac30_nco_phase_offset [get_phase_offset $dac30_nco_phase] :>
+<: set dac30_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature30] :>
+<: set dac30_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq30"] :>
+<: if {$dac30_mixer == 0 || $dac30_mixer == 1 || ($dac30_mixer == 2 && $dac30_data == 1)} { :>
+<:   set dac30_datain_iq 1 :>
+<: } else { :>
+<:   set dac30_datain_iq 0 :>
+<: } :>
+<: set dac30_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac3_samp $dac30_datain_iq $dac30_Data_Width $dac30_decim 0 $dac30_mode] :>
+<: set dac30_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_30]] :>
+<: set dac30_tdd_rts [getIntValue "C_DAC_TDD_RTS30"] :>
+<: if {$dac30_fabric_freq > 0} { :>
+<:   set dac3_fabric_freq $dac30_fabric_freq :>
+<: } :>
+<: set dac30_nyquist [getIntValue "C_DAC_Nyquist30"] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 30 enable $dac30_en:>
+<: set printAXIS [printDACaxis $dac30_mixer_type] :>
+<: dict set dac_slice_configs dac 30 settings [dict create Enabled $dac30_on Data $dac30_data Interp $dac30_decim Mixer $dac30_mixer MixerType $dac30_mixer_type Sinc $dac30_invsinc_on PrintAxis $printAXIS AxisWidth $dac30_axis_Width OutCur $dac_out_cur Nyquist $dac30_nyquist multi_sync $dac3_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 3 Slice 1 values :>
+<: set dac31_en [get_property MODELPARAM_VALUE.C_DAC_Slice31_Enable] :>
+<: if {$dac31_en} { :>
+<:   set dac31_on 1 :>
+<: } else { :>
+<:   set dac31_on 0 :>
+<: } :>
+<: set dac31_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl31] :>
+<: if {$dac31_invsinc} { :>
+<:   set dac31_invsinc_on 1 :>
+<: } else { :>
+<:   set dac31_invsinc_on 0 :>
+<: } :>
+<: set dac31_data [getIntValue "C_DAC_Data_Type31"] :>
+<: set dac31_decim [getIntValue "C_DAC_Interpolation_Mode31"] :>
+<: set dac31_decode [getIntValue "C_DAC_Decoder_Mode31"] :>
+<: set dac31_mixer_type [getIntValue "C_DAC_Mixer_Type31"] :>
+<: set dac31_mixer [getIntValue "C_DAC_Mixer_Mode31"] :>
+<: set dac31_Data_Width [getIntValue "C_DAC_Data_Width31"] :>
+<: set dac31_axis_Width [expr (($dac31_Data_Width*16)-1)] :>
+<: set dac31_nco_freq [getIntValue "C_DAC_NCO_Freq31"] :>
+<: set dac31_mode [getIntValue "C_DAC_Mode31"] :>
+<: set dac31_nco_fcw [get_freq_ctrl_word $dac31_nco_freq $dac3_samp 1 $dac31_mode $ipType] :>
+<: set dac31_nco_phase [getIntValue "C_DAC_NCO_Phase31"] :>
+<: set dac31_nco_phase_offset [get_phase_offset $dac31_nco_phase] :>
+<: set dac31_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature31] :>
+<: set dac31_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq31"] :>
+<: if {$dac31_mixer == 0 || $dac31_mixer == 1 || ($dac31_mixer == 2 && $dac31_data == 1)} { :>
+<:   set dac31_datain_iq 1 :>
+<: } else { :>
+<:   set dac31_datain_iq 0 :>
+<: } :>
+<: set dac31_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac3_samp $dac31_datain_iq $dac31_Data_Width $dac31_decim 0 $dac31_mode] :>
+<: set dac31_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_31]] :>
+<: set dac31_tdd_rts [getIntValue "C_DAC_TDD_RTS31"] :>
+<: if {$dac31_fabric_freq < $dac3_fabric_freq && $dac31_fabric_freq > 0 && ($dac31_on == 1 || $dac31_mixer_type != 3)} { :>
+<:   set dac3_fabric_freq $dac31_fabric_freq :>
+<: } :>
+<: set dac31_nyquist [getIntValue "C_DAC_Nyquist31"] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 31 enable $dac31_en:>
+<: set printAXIS [printDACaxis $dac31_mixer_type] :>
+<: dict set dac_slice_configs dac 31 settings [dict create Enabled $dac31_on Data $dac31_data Interp $dac31_decim Mixer $dac31_mixer MixerType $dac31_mixer_type Sinc $dac31_invsinc_on PrintAxis $printAXIS AxisWidth $dac31_axis_Width OutCur $dac_out_cur Nyquist $dac31_nyquist multi_sync $dac3_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 3 Slice 2 values :>
+<: set dac32_en [get_property MODELPARAM_VALUE.C_DAC_Slice32_Enable] :>
+<: if {$dac32_en} { :>
+<:   set dac32_on 1 :>
+<: } else { :>
+<:   set dac32_on 0 :>
+<: } :>
+<: set dac32_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl32] :>
+<: if {$dac32_invsinc} { :>
+<:   set dac32_invsinc_on 1 :>
+<: } else { :>
+<:   set dac32_invsinc_on 0 :>
+<: } :>
+<: set dac32_data [getIntValue "C_DAC_Data_Type32"] :>
+<: set dac32_decim [getIntValue "C_DAC_Interpolation_Mode32"] :>
+<: set dac32_decode [getIntValue "C_DAC_Decoder_Mode32"] :>
+<: set dac32_mixer_type [getIntValue "C_DAC_Mixer_Type32"] :>
+<: set dac32_mixer [getIntValue "C_DAC_Mixer_Mode32"] :>
+<: set dac32_Data_Width [getIntValue "C_DAC_Data_Width32"] :>
+<: set dac32_axis_Width [expr (($dac32_Data_Width*16)-1)] :>
+<: set dac32_nco_freq [getIntValue "C_DAC_NCO_Freq32"] :>
+<: set dac32_mode [getIntValue "C_DAC_Mode32"] :>
+<: set dac32_nco_fcw [get_freq_ctrl_word $dac32_nco_freq $dac3_samp 1 $dac32_mode $ipType] :>
+<: set dac32_nco_phase [getIntValue "C_DAC_NCO_Phase32"] :>
+<: set dac32_nco_phase_offset [get_phase_offset $dac32_nco_phase] :>
+<: set dac32_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature32] :>
+<: set dac32_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq32"] :>
+<: if {$dac32_mixer == 0 || $dac32_mixer == 1 || ($dac32_mixer == 2 && $dac32_data == 1)} { :>
+<:   set dac32_datain_iq 1 :>
+<: } else { :>
+<:   set dac32_datain_iq 0 :>
+<: } :>
+<: set dac32_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac3_samp $dac32_datain_iq $dac32_Data_Width $dac32_decim 0 $dac32_mode] :>
+<: set dac32_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_32]] :>
+<: set dac32_tdd_rts [getIntValue "C_DAC_TDD_RTS32"] :>
+<: if {$dac32_fabric_freq < $dac3_fabric_freq && $dac32_fabric_freq > 0 && ($dac32_on == 1 || $dac32_mixer_type != 3)} { :>
+<:   set dac3_fabric_freq $dac32_fabric_freq :>
+<: } :>
+<: set dac32_nyquist [getIntValue "C_DAC_Nyquist32"] :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 32 enable $dac32_en:>
+<: set printAXIS [printDACaxis $dac32_mixer_type] :>
+<: dict set dac_slice_configs dac 32 settings [dict create Enabled $dac32_on Data $dac32_data Interp $dac32_decim Mixer $dac32_mixer MixerType $dac32_mixer_type Sinc $dac32_invsinc_on PrintAxis $printAXIS AxisWidth $dac32_axis_Width OutCur $dac_out_cur Nyquist $dac32_nyquist multi_sync $dac3_multiSync] :>
+<: } :>
+<: ;# Below are all the DAC 3 Slice 3 values :>
+<: set dac33_en [get_property MODELPARAM_VALUE.C_DAC_Slice33_Enable] :>
+<: if {$dac33_en} { :>
+<:   set dac33_on 1 :>
+<: } else { :>
+<:   set dac33_on 0 :>
+<: } :>
+<: set dac33_invsinc [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl33] :>
+<: if {$dac33_invsinc} { :>
+<:   set dac33_invsinc_on 1 :>
+<: } else { :>
+<:   set dac33_invsinc_on 0 :>
+<: } :>
+<: set dac33_data [getIntValue "C_DAC_Data_Type33"] :>
+<: set dac33_decim [getIntValue "C_DAC_Interpolation_Mode33"] :>
+<: set dac33_decode [getIntValue "C_DAC_Decoder_Mode33"] :>
+<: set dac33_mixer_type [getIntValue "C_DAC_Mixer_Type33"] :>
+<: set dac33_mixer [getIntValue "C_DAC_Mixer_Mode33"] :>
+<: set dac33_Data_Width [getIntValue "C_DAC_Data_Width33"] :>
+<: set dac33_axis_Width [expr (($dac33_Data_Width*16)-1)] :>
+<: set dac33_nco_freq [getIntValue "C_DAC_NCO_Freq33"] :>
+<: set dac33_mode [getIntValue "C_DAC_Mode33"] :>
+<: set dac33_nco_fcw [get_freq_ctrl_word $dac33_nco_freq $dac3_samp 1 $dac33_mode $ipType] :>
+<: set dac33_nco_phase [getIntValue "C_DAC_NCO_Phase33"] :>
+<: set dac33_nco_phase_offset [get_phase_offset $dac33_nco_phase] :>
+<: set dac33_neg_quad [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature33] :>
+<: set dac33_coarse_freq [getIntValue "C_DAC_Coarse_Mixer_Freq33"] :>
+<: if {$dac33_mixer == 0 || $dac33_mixer == 1 || ($dac33_mixer == 2 && $dac33_data == 1)} { :>
+<:   set dac33_datain_iq 1 :>
+<: } else { :>
+<:   set dac33_datain_iq 0 :>
+<: } :>
+<: set dac33_fabric_freq [get_fabric_clk_freq_noRounding 1 $dac3_samp $dac33_datain_iq $dac33_Data_Width $dac33_decim 0 $dac33_mode] :>
+<: set dac33_ll_mode [boolean2int [get_property MODELPARAM_VALUE.C_DAC_RESERVED_1_33]] :>
+<: set dac33_tdd_rts [getIntValue "C_DAC_TDD_RTS33"] :>
+<: if {$dac33_fabric_freq < $dac3_fabric_freq && $dac33_fabric_freq > 0 && ($dac33_on == 1 || $dac33_mixer_type != 3)} { :>
+<:   set dac3_fabric_freq $dac33_fabric_freq :>
+<: } :>
+<: set dac33_nyquist [getIntValue "C_DAC_Nyquist33"] :>
+<: if {(($dac30_mode == 1 || $dac30_mode == 2) && $dac30_en) || (($dac31_mode == 1 || $dac31_mode == 2) && $dac31_en) || (($dac32_mode == 1 || $dac32_mode == 2) && $dac32_en) || (($dac33_mode == 1 || $dac33_mode == 2) && $dac33_en)} { :>
+<:  set dac3_fabric_freq [expr {$dac3_fabric_freq / 2}] :>
+<: } :>
+<: if {$dac_tiles == 4} { :>
+<: dict set dac_dict dac 33 enable $dac33_en:>
+<: set printAXIS [printDACaxis $dac33_mixer_type] :>
+<: dict set dac_slice_configs dac 33 settings [dict create Enabled $dac33_on Data $dac33_data Interp $dac33_decim Mixer $dac33_mixer MixerType $dac33_mixer_type Sinc $dac33_invsinc_on PrintAxis $printAXIS AxisWidth $dac33_axis_Width OutCur $dac_out_cur Nyquist $dac33_nyquist multi_sync $dac3_multiSync] :>
+<: set dac3_axis_aclk_freq [getIntValue "C_DAC3_Fabric_Freq"] :>
+<: set dac3_axis_aclk_period [format %.3f [expr (1000/$dac3_axis_aclk_freq)]] :>
+<: dict set dac_axis_dict dac 3 axis_aclk $dac3_axis_aclk_period:>
+<: } :>
+<: dict set dac_tile_data_for_tile_config dac 3 settings [dict create fbdiv $dac3_fbdiv_offset outdiv $dac3_outdiv pll $dac3_pll fabric_freq $dac3_fabric_freq en0 $dac30_en en1 $dac31_en en2 $dac32_en en3 $dac33_en outclkdiv $dac3_outclk_div dataclk $dac3_dataclk vco $dac3_vco multi_sync $dac3_multiSync band $dac3_band refclk_div $dac3_refclk_div outclk_freq $dac3_outclk_freq_noRounding clkSrc $dac3_clkSrc clkDist $dac3_clkDist sliceTotal $dac3_slices vop $dac3_vop coupling $dac3_coupling] :>
+<: dict set dac_slice_data_for_tile_config dac 3 slice 0 settings [dict create  on $dac30_en Data_Width $dac30_Data_Width decim $dac30_decim data $dac30_data mixer_type $dac30_mixer_type mixer $dac30_mixer neg_quad $dac30_neg_quad nco_fcw $dac30_nco_fcw nco_phase_offset $dac30_nco_phase_offset invsinc $dac30_invsinc coarse_mixer_freq $dac30_coarse_freq decoder_ctrl $dac30_decode nyquist $dac30_nyquist output_current $dac_out_cur dac_mode $dac30_mode ll_mode $dac30_ll_mode tdd_rts $dac30_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 3 slice 1 settings [dict create  on $dac31_en Data_Width $dac31_Data_Width decim $dac31_decim data $dac31_data mixer_type $dac31_mixer_type mixer $dac31_mixer neg_quad $dac31_neg_quad nco_fcw $dac31_nco_fcw nco_phase_offset $dac31_nco_phase_offset invsinc $dac31_invsinc coarse_mixer_freq $dac31_coarse_freq decoder_ctrl $dac31_decode nyquist $dac31_nyquist output_current $dac_out_cur dac_mode $dac31_mode ll_mode $dac31_ll_mode tdd_rts $dac31_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 3 slice 2 settings [dict create  on $dac32_en Data_Width $dac32_Data_Width decim $dac32_decim data $dac32_data mixer_type $dac32_mixer_type mixer $dac32_mixer neg_quad $dac32_neg_quad nco_fcw $dac32_nco_fcw nco_phase_offset $dac32_nco_phase_offset invsinc $dac32_invsinc coarse_mixer_freq $dac32_coarse_freq decoder_ctrl $dac32_decode nyquist $dac32_nyquist output_current $dac_out_cur dac_mode $dac32_mode ll_mode $dac32_ll_mode tdd_rts $dac32_tdd_rts] :>
+<: dict set dac_slice_data_for_tile_config dac 3 slice 3 settings [dict create  on $dac33_en Data_Width $dac33_Data_Width decim $dac33_decim data $dac33_data mixer_type $dac33_mixer_type mixer $dac33_mixer neg_quad $dac33_neg_quad nco_fcw $dac33_nco_fcw nco_phase_offset $dac33_nco_phase_offset invsinc $dac33_invsinc coarse_mixer_freq $dac33_coarse_freq decoder_ctrl $dac33_decode nyquist $dac33_nyquist output_current $dac_out_cur dac_mode $dac33_mode ll_mode $dac33_ll_mode tdd_rts $dac33_tdd_rts] :>
+<: set DAC3_XPA_SAMPLE_RATE_MSPS [expr (1000.0*$dac3_samp)] :>
+<: set DAC3_XPA_NUM_DACS [get_active_slice $dac30_on $dac31_on $dac32_on $dac33_on 0] :>
+<: if {$ipType < 2} { :>
+<:   if {$dac3_pll_on == 1} { :>
+<:     set DAC3_XPA_PLL_USED "Yes" :>
+<:   } else { :>
+<:     set DAC3_XPA_PLL_USED "No" :>
+<:   } :>
+<: } else { :>
+<:   if {$dac3_pll_on == 1} { :>
+<:     set DAC3_XPA_PLL_USED "INTERNAL_PLL" :>
+<:   } else { :>
+<:     if {$dac3_clkSrc == [expr {$dac_start + 3}]} { :>
+<:       set DAC3_XPA_PLL_USED "EXTERNAL" :>
+<:     } else { :>
+<:       set DAC3_XPA_PLL_USED "DISTRIBUTED_T1" :>
+<:     } :>
+<:   } :>
+<: } :>
+<: set dac30_duc [set_duc 0 $dac30_mixer] :>
+<: set dac31_duc [set_duc 1 $dac31_mixer] :>
+<: set dac32_duc [set_duc 2 $dac32_mixer] :>
+<: set dac33_duc [set_duc 3 $dac33_mixer] :>
+<: set DAC3_XPA_NUM_DUCS [expr ($dac30_duc + $dac31_duc + $dac32_duc + $dac33_duc)] :>
+<: if {$ipType < 2} { :>
+<:   if {$DAC3_XPA_NUM_DACS != 0} { :>
+<:     set DAC3_XPA_CFG0 1 :>
+<:   } else { :>
+<:     set DAC3_XPA_CFG0 0 :>
+<:   } :>
+<:   if {$dac30_mixer_type == 2 || $dac31_mixer_type == 2 || $dac32_mixer_type == 2 || $dac33_mixer_type == 2} { :>
+<:     set DAC3_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC3_XPA_CFG1 0 :>
+<:   } :>
+<:   dict set dac_power_param dac 3 param [dict create XPA_SAMPLE_RATE_MSPS $DAC3_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC3_XPA_NUM_DACS XPA_PLL_USED $DAC3_XPA_PLL_USED XPA_NUM_DUCS $DAC3_XPA_NUM_DUCS XPA_CFG0 $DAC3_XPA_CFG0 XPA_CFG1 $DAC3_XPA_CFG1] :>
+<: } else { :>
+<:   set DAC3_XPA_CFG0 [get_xpa_cfg0 $dac30_decim $dac31_decim $dac32_decim $dac33_decim $dac30_en $dac31_en $dac32_en $dac33_en]:>
+<:   set DAC3_XPA_CFG2 [get_xpa_cfg2 $dac30_mode $dac31_mode $dac32_mode $dac33_mode $dac30_en $dac31_en $dac32_en $dac33_en]:>
+<:   if {$dac30_mixer_type == 2 || $dac31_mixer_type == 2 || $dac32_mixer_type == 2 || $dac33_mixer_type == 2} { :>
+<:     set DAC3_XPA_CFG1 1 :>
+<:   } else { :>
+<:     set DAC3_XPA_CFG1 0 :>
+<:   } :>
+<:   set DAC3_XPA_ACTIVE_DUTYCYCLE 100 :>
+<:   dict set dac_power_param dac 3 param [dict create XPA_SAMPLE_RATE_MSPS $DAC3_XPA_SAMPLE_RATE_MSPS XPA_NUM_DACS $DAC3_XPA_NUM_DACS XPA_PLL_USED $DAC3_XPA_PLL_USED XPA_NUM_DUCS $DAC3_XPA_NUM_DUCS XPA_CFG0 $DAC3_XPA_CFG0 XPA_CFG1 $DAC3_XPA_CFG1 XPA_CFG2 $DAC3_XPA_CFG2 XPA_ACTIVE_DUTYCYCLE $DAC3_XPA_ACTIVE_DUTYCYCLE] :>
+<: } :>
+<:;############################################################################### :>
+<: ;# Indicates if DAC 0 needs to be bypassed :>
+<: set active_adcs 0 :>
+<: set active_dacs 0 :>
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:     if {$tile_en} { :>
+<: incr active_adcs:>
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:     if {$tile_en} { :>
+<: incr active_dacs:>
+<:     } :>
+<:   } :>
+<: } :>
+<: set total_tiles [expr {$active_dacs + $active_adcs}] :>
+<: set timer_period [expr 1000000/$axiclk_freq] :>
+<: set axiclk_freq_int [expr int($timer_period)] :>
+<: set timer_2ms_start_val [expr ((2000000000 / $axiclk_freq_int)/64)+1] :>
+<: set timer_2ms_sim_speedup_start_val [expr ((10000000 / $axiclk_freq_int)/64)+1] :>
+<: set timer_25ms_start_val [expr ((25000000000 / $axiclk_freq_int)/64)+1] :>
+<: set timer_25ms_sim_speedup_start_val [expr ((10000000 / $axiclk_freq_int)/64)+1] :>
+<: set timer_1s_start_val [expr ((($cal_time*1000000000) / $axiclk_freq_int)/64)+1] :>
+<: set timer_1s_sim_speedup_start_val [expr ((($cal_time*1000000) / $axiclk_freq_int)/64)+1] :>
+<: set timer_2ms_start_val_hex [dec2hex_unsigned $timer_2ms_start_val] :>
+<: set timer_2ms_sim_speedup_start_val_hex [dec2hex_unsigned $timer_2ms_sim_speedup_start_val] :>
+<: set timer_25ms_start_val_hex [dec2hex_unsigned $timer_25ms_start_val] :>
+<: set timer_25ms_sim_speedup_start_val_hex [dec2hex_unsigned $timer_25ms_sim_speedup_start_val] :>
+<: set timer_1s_start_val_hex [dec2hex_unsigned $timer_1s_start_val] :>
+<: set timer_1s_sim_speedup_start_val_hex [dec2hex_unsigned $timer_1s_sim_speedup_start_val] :>
+<: set adc_loop [expr $adc_tiles - 1] :>
+<: set dac_loop [expr $dac_tiles - 1] :>
+<: set adc_and_dac_loop [expr $adc_loop + $dac_loop + 1] :>
+<: set production_simulation [get_property MODELPARAM_VALUE.production_simulation] :>
+<: set stop_bg_cal [get_property MODELPARAM_VALUE.disable_bg_cal_en] :>
+<: set clock_forwarding [get_property MODELPARAM_VALUE.C_Clock_Forwarding] :>
+<: set vnc_test [get_property MODELPARAM_VALUE.C_VNC_Testing] :>
+<: set tb_dac_fft [get_property MODELPARAM_VALUE.tb_dac_fft] :>
+<: set tb_adc_fft [get_property MODELPARAM_VALUE.tb_adc_fft] :>
+<: set vnc_enables [get_property MODELPARAM_VALUE.C_RESERVED_3] :>
+<: set total_mt_adc [expr [boolean2int $adc0_multiSync] + [boolean2int $adc1_multiSync] + [boolean2int $adc2_multiSync] + [boolean2int $adc3_multiSync]] :>
+<: set total_mt_dac [expr [boolean2int $dac0_multiSync] + [boolean2int $dac1_multiSync] + [boolean2int $dac2_multiSync] + [boolean2int $dac3_multiSync]] :>
+<: for { set maxAdcNum 0 } { $maxAdcNum <= 4 } { incr maxAdcNum } { :>
+<: dict set adcMixer_dict adc $maxAdcNum mixerNum 0:>
+<: } :>
+<: set data_size 0 :>
+<: # Copy of config array in device_rom_sv.ttcl with the register writes :>
+<: # replaced by increments to the data_size. This gives the size of the array :>
+<: # If new config writes are added then this code should also be updated :>
+<: for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set mixerNum 0 :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:   set conf [dict get $adc_tile_data_for_tile_config adc $i settings] :>
+<:   set clkSrc   [dict get $conf clkSrc] :>
+<:   set clkDist  [dict get $conf clkDist] :>
+<:   set outdiv [dict get $conf outdiv] :>
+<:   set dig_clk_freq [dict get $conf dataclk] :>
+<:   set outclkdiv [dict get $conf outclkdiv] :>
+<:   set adc_over_2_5 [dict get $conf adc_over_2_5] :>
+<:   if {$adc_en} { :>
+<:     set slice0_en [dict get $conf en0] :>
+<:     set slice1_en [dict get $conf en1] :>
+<:     set slice2_en [dict get $conf en2] :>
+<:     set slice3_en [dict get $conf en3] :>
+<:     set pll_en [dict get $conf pll] :>
+<:     set fbdiv_offset [dict get $conf fbdiv] :>
+<:     set vco_freq [dict get $conf vco] :>
+<:     set band [dict get $conf band] :>
+<:     set refclk_div [dict get $conf refclk_div] :>
+<:     set sliceSum [dict get $conf sliceSum] :>
+<: ;# RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+<:     set data_size [expr {$data_size + 2}] :>
+<: ;# RF_PLL_v04 end by_tzhang :>
+<:     set data_size [expr {$data_size + 2}] :>
+<:     if {$ipType > 1} { :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:       if {$sliceSum == 4} { :>
+<:         set data_size [expr {$data_size + 4}] :>
+<:       } :>
+<:     } :>
+<:     if {$pll_en} { :>
+<:       set actual_vco_freq [expr {$vco_freq / 1000}] :>
+<:       set actual_fbdiv [expr {$fbdiv_offset + 2}] :>
+<:       set data_size [expr {$data_size + 7}] :>
+<:       if {$ipType > 1} { :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:       } :>
+<:       set data_size [expr {$data_size + 8}] :>
+<:     } elseif {$ipType > 1} { :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:     } :>
+<:     set data_size [expr {$data_size + 3}] :>
+<:     if {$ipType > 1} { :>
+<:       set data_size [expr {$data_size + 2}] :>
+<:       set conf0 [dict get $adc_slice_data_for_tile_config adc $i slice 0 settings] :>
+<:       set decim0 [dict get $conf0 decim] :>
+<:       set tdd_rts0 [dict get $conf0 tdd_rts] :>
+<:       set obs0 [dict get $conf0 obs] :>
+<:       set conf1 [dict get $adc_slice_data_for_tile_config adc $i slice 1 settings] :>
+<:       set decim1 [dict get $conf1 decim] :>
+<:       set tdd_rts1 [dict get $conf1 tdd_rts] :>
+<:       set obs1 [dict get $conf1 obs] :>
+<:       set conf2 [dict get $adc_slice_data_for_tile_config adc $i slice 2 settings] :>
+<:       set decim2 [dict get $conf2 decim] :>
+<:       set tdd_rts2 [dict get $conf2 tdd_rts] :>
+<:       set obs2 [dict get $conf2 obs] :>
+<:       set conf3 [dict get $adc_slice_data_for_tile_config adc $i slice 3 settings] :>
+<:       set decim3 [dict get $conf3 decim] :>
+<:       set tdd_rts3 [dict get $conf3 tdd_rts] :>
+<:       set obs3 [dict get $conf3 obs] :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:       if {($tdd_rts0 == 2 || $obs0 == 1) || ($tdd_rts1 == 2 || $obs1 == 1) || ($tdd_rts2 == 2 || $obs2 == 1) || ($tdd_rts3 == 2 || $obs3 == 1)} { :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:       } :>
+<:     } :>
+<:     for { set j 0 } { $j <= 3 } { incr j } { :>
+<:       set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:       set en [dict get $conf on] :>
+<:       set Data_Width [dict get $conf Data_Width] :>
+<:       set decim [dict get $conf decim] :>
+<:       set data [dict get $conf data] :>
+<:       set mixer_type [dict get $conf mixer_type] :>
+<:       set mixer [dict get $conf mixer] :>
+<:       set neg_quad [dict get $conf neg_quad] :>
+<:       set nco_fcw [dict get $conf nco_fcw] :>
+<:       set nco_phase_offset [dict get $conf nco_phase_offset] :>
+<:       set coarse_mixer_freq [dict get $conf coarse_mixer_freq] :>
+<:       set nyquist [dict get $conf nyquist] :>
+<:       set chopping [dict get $conf chopping] :>
+<:       set dither [dict get $conf dither] :>
+<:       set ll_mode [dict get $conf ll_mode] :>
+<:       set tdd_rts [dict get $conf tdd_rts] :>
+<:       set obs [dict get $conf obs] :>
+<:       if {$mixer_type != 3 || $en} { :>
+<:         if {$sliceSum == 2} { :>
+<:           if {$mixer_type != 3} { :>
+<:             set data_size [expr {$data_size + 3}] :>
+<:             if {$ll_mode != 0} { :>
+<:               set data_size [expr {$data_size + 1}] :>
+<:             } :>
+<:             if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+<:               set data_size [expr {$data_size + 3}] :>
+<:             } :>
+<:             if {$mixer_type == 0 || ($mixer_type == 1 && $coarse_mixer_freq == 3)} { :>
+<:               if {$chopping == 0 && $ipType < 2} { :>
+<:                 set data_size [expr {$data_size + 2}] :>
+<:               } elseif {$mixer == 2} { :>
+<:                 set data_size [expr {$data_size + 2}] :>
+<:               } :>
+<:             } elseif {$mixer_type == 1} { :>
+<:               if {$chopping == 1 || $ipType > 1} { :>
+<:                 set data_size [expr {$data_size + 2}] :>
+<:               } else { :>
+<:                 if {$coarse_mixer_freq == 0} { :>
+<:                   set data_size [expr {$data_size + 2}] :>
+<:                 } else { :>
+<:                   set data_size [expr {$data_size + 2}] :>
+<:                 } :>
+<:               } :>
+<:             } elseif {$mixer_type == 2} { :>
+<:                 set data_size [expr {$data_size + 7}] :>
+<:             } :>
+<:           } :>
+<:         } else { :>
+<:           if {$mixer_type != 3} { :>
+<:             set data_size [expr {$data_size + 3}] :>
+<:             if {$ll_mode != 0} { :>
+<:               set data_size [expr {$data_size + 1}] :>
+<:             } :>
+<:             if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+<:               set data_size [expr {$data_size + 3}] :>
+<:             } :>
+<:             if {$mixer_type == 0 || ($mixer_type == 1 && $coarse_mixer_freq == 3)} { :>
+<:               if {$chopping == 0 && $ipType < 2} { :>
+<:                 set data_size [expr {$data_size + 2}] :>
+<:               } elseif {$mixer == 2} { :>
+<:                 set data_size [expr {$data_size + 2}] :>
+<:               } :>
+<:             } elseif {$mixer_type == 1} { :>
+<:               if {$chopping == 1 || $ipType > 1} { :>
+<:                 set data_size [expr {$data_size + 2}] :>
+<:               } else { :>
+<:                 if {$coarse_mixer_freq == 0} { :>
+<:                   set data_size [expr {$data_size + 2}] :>
+<:                 } else { :>
+<:                   set data_size [expr {$data_size + 2}] :>
+<:                 } :>
+<:               } :>
+<:             } elseif {$mixer_type == 2} { :>
+<:               set data_size [expr {$data_size + 7}] :>
+<:             } :>
+<:           } :>
+<:         } :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:         if {$en} { :>
+<:           set data_size [expr {$data_size + 1}] :>
+<:           if {$ipType > 1} { :>
+<:             set data_size [expr {$data_size + 1}] :>
+<:           } :>
+<:         } :>
+<:         set data_size [expr {$data_size + 2}] :>
+<:         if {$ipType > 1} { :>
+<:           set data_size [expr {$data_size + 1}] :>
+<:           if {$mixer_type == 3} { :>
+<:             if {$j % 2 == 1} { :>
+<:               set conf [dict get $adc_slice_data_for_tile_config adc $i slice [expr {$j - 1}] settings] :>
+<:               set en [dict get $conf on] :>
+<:               set decim [dict get $conf decim] :>
+<:               set obs_decim [dict get $conf obs_decim] :>
+<:               set tdd_rts [dict get $conf tdd_rts] :>
+<:               set obs [dict get $conf obs] :>
+<:               if {$en && $decim == 1} { :>
+<:                 set data_size [expr {$data_size + 1}] :>
+<:               } :>
+<:               if {$en && $obs_decim == 1 && ($tdd_rts == 2 || $obs == 1)} { :>
+<:                 set data_size [expr {$data_size + 1}] :>
+<:               } :>
+<:             } :>
+<:           } :>
+<:         } :>
+<:         if {($tdd_rts != 0) && $ipType > 1} { :>
+<:           set data_size [expr {$data_size + 1}] :>
+<:         } :>
+<:         if {$ipType > 1} { :>
+<:           set data_size [expr {$data_size + 1}] :>
+<:         } :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:         if {$j > 0 && !$en} { :>
+<:           set mixerNum   [expr {$mixerNum+1}] :>
+<:         } :>
+<:       } :>
+<:     } :>
+<:   } else { :>
+<: ;# RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+<:     set data_size [expr {$data_size + 2}] :>
+<: ;# RF_PLL_v04 end by_tzhang :>
+<:     set sliceSum [dict get $conf sliceSum] :>
+<:     set data_size [expr {$data_size + 1}] :>
+<:     if {$ipType > 1 && $clkSrc != $i} { :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:     } :>
+<:     if {$ipType > 1} { :>
+<:       if {$sliceSum == 4} { :>
+<:         set data_size [expr {$data_size + 4}] :>
+<:       } :>
+<:     } :>
+<:   } :>
+<: dict set adcMixer_dict adc $i mixerNum $mixerNum:>
+<: } :>
+<: for { set maxDacNum 0 } { $maxDacNum <= 4 } { incr maxDacNum } { :>
+<:   dict set dacMixer_dict dac $maxDacNum mixerNum 0:>
+<: } :>
+<: for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set mixerNum 0 :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:   set conf [dict get $dac_tile_data_for_tile_config dac $i settings] :>
+<:   set clkSrc   [dict get $conf clkSrc] :>
+<:   set clkDist  [dict get $conf clkDist] :>
+<:   set outdiv [dict get $conf outdiv] :>
+<:   set dig_clk_freq [dict get $conf dataclk] :>
+<:   if {$dac_en} { :>
+<:     set slice0_en [dict get $conf en0] :>
+<:     set slice1_en [dict get $conf en1] :>
+<:     set slice2_en [dict get $conf en2] :>
+<:     set slice3_en [dict get $conf en3] :>
+<:     set pll_en [dict get $conf pll] :>
+<:     set fbdiv_offset [dict get $conf fbdiv] :>
+<:     set vco_freq [dict get $conf vco] :>
+<:     set band [dict get $conf band] :>
+<:     set refclk_div [dict get $conf refclk_div] :>
+<:     set sliceTotal [dict get $conf sliceTotal] :>
+<:     set outclkdiv [dict get $conf outclkdiv] :>
+<:     set vop_code [dict get $conf vop] :>
+<: ;# RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+<:     set data_size [expr {$data_size + 2}] :>
+<: ;# RF_PLL_v04 end by_tzhang :>
+<:     set data_size [expr {$data_size + 2}] :>
+<:     if {$ipType > 1} { :>
+<:     set data_size [expr {$data_size + 1}] :>
+<:     } :>
+<:     if {$pll_en} { :>
+<:       set actual_vco_freq [expr {$vco_freq / 1000}] :>
+<:       set actual_fbdiv [expr {$fbdiv_offset + 2}] :>
+<:       set data_size [expr {$data_size + 7}] :>
+<:       if {$ipType > 1} { :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:       } :>
+<:       set data_size [expr {$data_size + 8}] :>
+<:     } elseif {$ipType > 1} { :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:     } :>
+<:     if {$ipType < 2} { :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:     } else { :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 0 settings] :>
+<:       set dac_mode0  [dict get $slice_conf dac_mode] :>
+<:       set dac_en0    [dict get $slice_conf on] :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 1 settings] :>
+<:       set dac_mode1  [dict get $slice_conf dac_mode] :>
+<:       set dac_en1    [dict get $slice_conf on] :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 2 settings] :>
+<:       set dac_mode2  [dict get $slice_conf dac_mode] :>
+<:       set dac_en2    [dict get $slice_conf on] :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 3 settings] :>
+<:       set dac_mode3  [dict get $slice_conf dac_mode] :>
+<:       set dac_en3    [dict get $slice_conf on] :>
+<:       if {($dac_mode0 == 0 && $dac_en0) || ($dac_mode1 == 0 && $dac_en1) || ($dac_mode2 == 0 && $dac_en2) || ($dac_mode3 == 0 && $dac_en3) } { :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:       } else { :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:       } :>
+<:     } :>
+<:     set data_size [expr {$data_size + 2}] :>
+<:     if {$ipType > 1} { :>
+<:       set data_size [expr {$data_size + 2}] :>
+<:     } :>
+<:     for { set j 0 } { $j <= 3 } { incr j } { :>
+<:       set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:       set en [dict get $conf on] :>
+<:         set Data_Width [dict get $conf Data_Width] :>
+<:         set decim [dict get $conf decim] :>
+<:         set data [dict get $conf data] :>
+<:         set mixer_type [dict get $conf mixer_type] :>
+<:         set mixer [dict get $conf mixer] :>
+<:         set neg_quad [dict get $conf neg_quad] :>
+<:         set nco_fcw [dict get $conf nco_fcw] :>
+<:         set nco_phase_offset [dict get $conf nco_phase_offset] :>
+<:         set coarse_mixer_freq [dict get $conf coarse_mixer_freq] :>
+<:         set invsinc [dict get $conf invsinc] :>
+<:         set decoder_ctrl [dict get $conf decoder_ctrl] :>
+<:         set nyquist [dict get $conf nyquist] :>
+<:         set output_current [dict get $conf output_current] :>
+<:         set dac_mode [dict get $conf dac_mode] :>
+<:         set ll_mode [dict get $conf ll_mode] :>
+<:         set tdd_rts [dict get $conf tdd_rts] :>
+<:       if {$mixer_type != 3 || $en} { :>
+<:         if {$mixer_type != 3} { :>
+<:           set data_size [expr {$data_size + 3}] :>
+<:           if {$mixer != 2 && !($mixer_type == 1 && $coarse_mixer_freq == 3)} { :>
+<:             if {$mixer_type == 1} { :>
+<:               set data_size [expr {$data_size + 2}] :>
+<:             } else { :>
+<:               set data_size [expr {$data_size + 6}] :>
+<:               if {$ipType == 3 && $freq_hopping} { :>
+<:                 set data_size [expr {$data_size + 1}] :>
+<:               } :>
+<:             } :>
+<:           } elseif {$mixer == 2} { :>
+<:             set data_size [expr {$data_size + 2}] :>
+<:           } :>
+<:         } :>
+<:         set data_size [expr {$data_size + 2}] :>
+<:         if {$j == 0 && $mixer == 1 && $sliceTotal == 2 && $band == 0} { :>
+<:           set data_size [expr {$data_size + 1}] :>
+<:         } :>
+<:         set data_size [expr {$data_size + 2}] :>
+<:         if {$en} { :>
+<:           set data_size [expr {$data_size + 3}] :>
+<:           if {$ipType > 1} { :>
+<:             set data_size [expr {$data_size + 1}] :>
+<:           } :>
+<:         } :>
+<:         if {$ipType > 1} { :>
+<:           set data_size [expr {$data_size + 2}] :>
+<:           if {$tdd_rts != 0} { :>
+<:             set data_size [expr {$data_size + 1}] :>
+<:           } :>
+<:         } :>
+<:         set data_size [expr {$data_size + 1}] :>
+<:         if {$j > 0 && !$en} { :>
+<:           set mixerNum   [expr {$mixerNum+1}] :>
+<:         } :>
+<:       } :>
+<:     } :>
+<:   } else { :>
+<: ;# RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+<:     set data_size [expr {$data_size + 2}] :>
+<: ;# RF_PLL_v04 end by_tzhang :>
+<:     set data_size [expr {$data_size + 1}] :>
+<:     if {$ipType > 1 && $clkSrc != [expr {$i+$dac_start}]} { :>
+<:       set data_size [expr {$data_size + 1}] :>
+<:     } :>
+<:   } :>
+<:   dict set dacMixer_dict dac $i mixerNum $mixerNum:>
+<: } :>
+<: set release_rf_analyzer [get_property MODELPARAM_VALUE.C_RF_Analyzer] :>
+<: set use_bram [get_property MODELPARAM_VALUE.use_bram] :>
+<: set gcb_cal_bypass [expr {$adc00_bypass_bg_cal || $adc01_bypass_bg_cal || $adc02_bypass_bg_cal || $adc03_bypass_bg_cal || $adc10_bypass_bg_cal || $adc11_bypass_bg_cal || $adc12_bypass_bg_cal || $adc13_bypass_bg_cal || $adc20_bypass_bg_cal || $adc21_bypass_bg_cal || $adc22_bypass_bg_cal || $adc23_bypass_bg_cal || $adc30_bypass_bg_cal || $adc31_bypass_bg_cal || $adc32_bypass_bg_cal || $adc33_bypass_bg_cal}] :>
+<: if {$ipType == 0 || $ipType == 1} { :>
+<:   set cmnWidth   16  :>
+<:   set cmnWidthm1 15  :>
+<:   set adcWidth   128 :>
+<:   set adcWidthml 127 :>
+<: } elseif  {$ipType == 2 || $ipType == 3} { :>
+<:   set cmnWidth   24  :>
+<:   set cmnWidthm1 23  :>
+<:   set adcWidth   192 :>
+<:   set adcWidthml 191 :>
+<: } :>
+<:;# Constants section. TCL has no formal constant declaration, so we just use variables. :>
+<:;# Name with a leading CST_ for reader awareness :>
+<: set CST_MASK_BIT_0 0x01 :>
+<: set CST_MASK_BIT_1 0x02 :>
+<: set CST_MASK_BIT_2 0x04 :>
+<: set CST_MASK_BIT_3 0x08 :>
+<: set CST_MASK_BIT_4 0x10 :>
+<: ############################################################################### :>
+<:;# Display all variables and content in the current namespace :>
+<: ############################################################################### :>
+<: proc listns {{parentns ::}} {:>
+<:    set result [list]:>
+<:    foreach ns [namespace children $parentns] {:>
+<:        lappend result {*}[listns $ns] $ns:>
+<:    } :>
+<:    return $result:>
+<: }:>
+<: proc dumpAllVariablesInNamespace {} {foreach  nameSpace [listns] { puts $nameSpace; foreach varName [info vars ${nameSpace}::*] { catch {puts "    [format %-40s $varName] = [set ${varName}]"}} } }:>
+<:;# Uncomment the command call below for debug. You can insert this at any point in your :>
+<:;# TTCL file if you have sourced variables.tcl to help you debug code development :>
+<:;# dumpAllVariablesInNamespace:>
+<: ############################################################################### :>
+<: set clkNetwork [set_clockNetwork $dac_start $dac_tiles $dac_tile_data_for_tile_config $adc_tile_data_for_tile_config] :>
+<: set clkNetworkRegs [set_clkNetworkReg $clkNetwork $adc_tiles] :>
+<: for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:   dict set enable_dict tile_num $i on $adc_en :>
+<: }:>
+<: for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:   dict set enable_dict tile_num [expr $i+$dac_start] on $dac_en :>
+<: }:>
+<: set clkDetectRegs [get_clkDetectReg $clkNetwork $enable_dict] :>
+<: set adc_num_tdd_inputs 0 :>
+<: set dac_num_tdd_inputs 0 :>
+<: if {$ipType > 1} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:     for { set j 0 } { $j <= 3 } { incr j } { :>
+<:       set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:       set tdd_rts [dict get $conf tdd_rts] :>
+<:       set mixer [dict get $conf mixer] :>
+<:       if {$tdd_rts != 0} { :>
+<:         set adc_num_tdd_inputs [expr {$adc_num_tdd_inputs + 1}] :>
+<:       } :>
+<:     } :>
+<:   } :>
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:     set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:     for { set j 0 } { $j <= 3 } { incr j } { :>
+<:       set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:       set tdd_rts [dict get $conf tdd_rts] :>
+<:       set mixer [dict get $conf mixer] :>
+<:       if {$tdd_rts != 0} { :>
+<:         if {$mixer == 1} { :>
+<:           set dac_num_tdd_inputs [expr {$dac_num_tdd_inputs + 2}] :>
+<:         } else { :>
+<:           set dac_num_tdd_inputs [expr {$dac_num_tdd_inputs + 1}] :>
+<:         } :>
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>

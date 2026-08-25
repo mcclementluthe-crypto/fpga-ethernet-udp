@@ -1,0 +1,462 @@
+<#: ttcl/data/var_map.ttcl :>
+<!: tcl/ams_clock_cal.tcl :>
+<#: ttcl/variables.ttcl :>
+<: if {($production_simulation == 0 && $active_adcs == 0 && $active_dacs == 0) || $use_bram == 0 || $release_rf_analyzer == 0} { :>
+<: ttcl_return :>
+<: } :>
+<: if {$adc_num_tdd_inputs == 0 && $dac_num_tdd_inputs == 0} { :>
+<: ttcl_return :>
+<: } :>
+<: setFileName "${CompName}_exdes_tddrtsctrl" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".v" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+//----------------------------------------------------------------------------
+// Title : RF Analyzer TDD control counter
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+`timescale 1ps / 1ps
+
+<: set enabledDataPortList [return_enabled_adcData_list $adc_is4gsps] :>
+<: set enabledTileList [return_enabled_adc_tile_list] :>
+<: set firstAxisClock "" :>
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: CompName :>_exdes_tddrtsctrl #(
+    parameter C_COUNT_WIDTH      = 19,
+    parameter C_S_AXI_DATA_WIDTH = 32,
+    parameter C_S_AXI_ADDR_WIDTH = 7)
+(
+<: if {$dac00_tdd_rts == 1 || $dac01_tdd_rts == 1 || $dac02_tdd_rts == 1 || $dac03_tdd_rts == 1} { :>
+    input wire dac0_clk,
+<: } :>
+<: if {$dac10_tdd_rts == 1 || $dac11_tdd_rts == 1 || $dac12_tdd_rts == 1 || $dac13_tdd_rts == 1} { :>
+    input wire dac1_clk,
+<: } :>
+<: if {$dac20_tdd_rts == 1 || $dac21_tdd_rts == 1 || $dac22_tdd_rts == 1 || $dac23_tdd_rts == 1} { :>
+    input wire dac2_clk,
+<: } :>
+<: if {$dac30_tdd_rts == 1 || $dac31_tdd_rts == 1 || $dac32_tdd_rts == 1 || $dac33_tdd_rts == 1} { :>
+    input wire dac3_clk,
+<: } :>
+<: if {$adc00_tdd_rts != 0 || $adc01_tdd_rts != 0 || $adc02_tdd_rts != 0 || $adc03_tdd_rts != 0} { :>
+    input wire adc0_clk,
+<: } :>
+<: if {$adc10_tdd_rts != 0 || $adc11_tdd_rts != 0 || $adc12_tdd_rts != 0 || $adc13_tdd_rts != 0} { :>
+    input wire adc1_clk,
+<: } :>
+<: if {$adc20_tdd_rts != 0 || $adc21_tdd_rts != 0 || $adc22_tdd_rts != 0 || $adc23_tdd_rts != 0} { :>
+    input wire adc2_clk,
+<: } :>
+<: if {$adc30_tdd_rts != 0 || $adc31_tdd_rts != 0 || $adc32_tdd_rts != 0 || $adc33_tdd_rts != 0} { :>
+    input wire adc3_clk,
+<: } :>
+<: foreach slice [dict keys [dict get $dac_slice_configs dac]] { :>
+<:   set conf [dict get $dac_slice_configs dac $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     if {$tdd_rts > 0 && $ipType > 1} { :>
+    output reg [0:0] dac<=:$slice:>_tdd_mode,
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach slice [dict keys [dict get $adc_slice_configs adc]] { :>
+<:   set conf [dict get $adc_slice_configs adc $slice settings] :>
+<:   if {[dict get $conf PrintAxis] == 1} { :>
+<:     set i [string range $slice 0 0] :>
+<:     set j [string range $slice 1 1] :>
+<:     set slice_conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:     set tdd_rts [dict get $slice_conf tdd_rts] :>
+<:     set obs [dict get $slice_conf obs] :>
+<:     if {$tdd_rts > 0 && $ipType > 1} { :>
+    output reg [0:0] adc<=:$slice:>_tdd_mode,
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_num_tdd_inputs != 0} { :>
+
+<:   if {$adc00_tdd_rts != 0 || $adc01_tdd_rts != 0 || $adc02_tdd_rts != 0 || $adc03_tdd_rts != 0} { :>
+    output reg  hw_trigger_en_0,
+    output wire trigger_0,
+<:   } :>
+<:   if {$adc10_tdd_rts != 0 || $adc11_tdd_rts != 0 || $adc12_tdd_rts != 0 || $adc13_tdd_rts != 0} { :>
+    output reg  hw_trigger_en_1,
+    output wire trigger_1,
+<:   } :>
+<:   if {$adc20_tdd_rts != 0 || $adc21_tdd_rts != 0 || $adc22_tdd_rts != 0 || $adc23_tdd_rts != 0} { :>
+    output reg  hw_trigger_en_2,
+    output wire trigger_2,
+<:   } :>
+<:   if {$adc30_tdd_rts != 0 || $adc31_tdd_rts != 0 || $adc32_tdd_rts != 0 || $adc33_tdd_rts != 0} { :>
+    output reg  hw_trigger_en_3,
+    output wire trigger_3,
+<:   } :>
+<: } :>
+<: if {$dac_num_tdd_inputs != 0} { :>
+
+    output wire trigger_ext,
+<: } :>
+    
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWADDR"  *) input  wire       [C_S_AXI_ADDR_WIDTH-1:0]  s_axi_awaddr,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWPROT"  *) input  wire                          [2:0]  s_axi_awprot,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWVALID" *) input  wire                                 s_axi_awvalid,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWREADY" *) output wire                                 s_axi_awready,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WDATA"   *) input  wire       [C_S_AXI_DATA_WIDTH-1:0]  s_axi_wdata,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WVALID"  *) input  wire                                 s_axi_wvalid,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WREADY"  *) output wire                                 s_axi_wready,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WSTRB"   *) input  wire   [(C_S_AXI_DATA_WIDTH/8)-1:0]  s_axi_wstrb,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi BRESP"   *) output wire                          [1:0]  s_axi_bresp, 
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi BVALID"  *) output wire                                 s_axi_bvalid, 
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi BREADY"  *) input  wire                                 s_axi_bready,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARADDR"  *) input  wire       [C_S_AXI_ADDR_WIDTH-1:0]  s_axi_araddr,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARPROT"  *) input  wire                          [2:0]  s_axi_arprot,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARVALID" *) input  wire                                 s_axi_arvalid, 
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARREADY" *) output wire                                 s_axi_arready, 
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RDATA"   *) output wire       [C_S_AXI_DATA_WIDTH-1:0]  s_axi_rdata,
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RRESP"   *) output wire                          [1:0]  s_axi_rresp, 
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RVALID"  *) output wire                                 s_axi_rvalid, 
+    (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RREADY"  *) input  wire                                 s_axi_rready,
+    
+    // AXI-Lite Clock/Reset. Be explicit with the IPI interface declarations
+    (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 s_axi_aclk CLK" *)
+    (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axi" *)
+    input  wire           s_axi_aclk,
+    (* X_INTERFACE_INFO = "xilinx.com:signal:reset:1.0 s_axi_aresetn RST" *)
+    (* X_INTERFACE_PARAMETER = "POLARITY ACTIVE_LOW" *)
+    input  wire           s_axi_aresetn
+);
+    
+    localparam C_TRIG_WIDTH   = 20;
+    localparam C_MAX_SYMBOLS  = 10;
+    localparam C_SYMBOL_WIDTH = 17;
+
+    wire [3:0] dac0_tdd_mode_sig;
+    wire [3:0] dac1_tdd_mode_sig;
+    wire [3:0] dac2_tdd_mode_sig;
+    wire [3:0] dac3_tdd_mode_sig;
+    wire [3:0] adc0_tdd_mode_sig;
+    wire [3:0] adc1_tdd_mode_sig;
+    wire [3:0] adc2_tdd_mode_sig;
+    wire [3:0] adc3_tdd_mode_sig;
+    
+    wire [C_COUNT_WIDTH-1:0] dac0_tdd_delay;
+    wire [C_COUNT_WIDTH-1:0] dac1_tdd_delay;
+    wire [C_COUNT_WIDTH-1:0] dac2_tdd_delay;
+    wire [C_COUNT_WIDTH-1:0] dac3_tdd_delay;
+
+    wire [C_COUNT_WIDTH-1:0] adc0_tdd_delay;
+    wire [C_COUNT_WIDTH-1:0] adc1_tdd_delay;
+    wire [C_COUNT_WIDTH-1:0] adc2_tdd_delay;
+    wire [C_COUNT_WIDTH-1:0] adc3_tdd_delay;
+    
+    wire [C_TRIG_WIDTH-1:0] tile0_trig_delay;
+    wire [C_TRIG_WIDTH-1:0] tile1_trig_delay;
+    wire [C_TRIG_WIDTH-1:0] tile2_trig_delay;
+    wire [C_TRIG_WIDTH-1:0] tile3_trig_delay;
+
+    wire [16:0] slot_length;
+    wire [16:0] guard_length;
+    wire [16:0] symbol_length;
+    wire [9:0]  symbol_type;
+    wire [1:0]  mode;    
+    wire [C_SYMBOL_WIDTH-1:0] trig_symbol;
+    wire [3:0] trig_ofdm;
+    reg  auto_trig;
+    wire trig;
+    
+    wire trigger;
+    wire [3:0] enable;
+<: if {$adc_num_tdd_inputs != 0} { :>
+<:   if {$adc00_tdd_rts != 0 || $adc01_tdd_rts != 0 || $adc02_tdd_rts != 0 || $adc03_tdd_rts != 0} { :>
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile0_meta;
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile0_sync;
+<:   } :>
+<:   if {$adc10_tdd_rts != 0 || $adc11_tdd_rts != 0 || $adc12_tdd_rts != 0 || $adc13_tdd_rts != 0} { :>
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile1_meta;
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile1_sync;
+<:   } :>
+<:   if {$adc20_tdd_rts != 0 || $adc21_tdd_rts != 0 || $adc22_tdd_rts != 0 || $adc23_tdd_rts != 0} { :>
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile2_meta;
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile2_sync;
+<:   } :>
+<:   if {$adc30_tdd_rts != 0 || $adc31_tdd_rts != 0 || $adc32_tdd_rts != 0 || $adc33_tdd_rts != 0} { :>
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile3_meta;   
+    (* ASYNC_REG = "true" *) reg enablehwtrig_tile3_sync;
+<:   } :>
+<: } :>   
+    
+    reg  [C_SYMBOL_WIDTH-1:0] symbol_count;
+    reg  [3:0] ofdm_count;
+    reg  symbol_inc;
+    wire ul_dl;
+    reg  guard_active;
+    wire rst_cnt;
+
+    // Instantiation of Axi Bus Interface S00_AXI
+    <=: CompName :>_exdes_tddrtsctrl_S_AXI
+    #(  .C_COUNT_WIDTH      (C_COUNT_WIDTH),
+        .C_SYMBOL_WIDTH     (C_SYMBOL_WIDTH),
+        .C_TRIG_WIDTH       (C_TRIG_WIDTH),
+        .C_S_AXI_DATA_WIDTH (C_S_AXI_DATA_WIDTH),
+        .C_S_AXI_ADDR_WIDTH (C_S_AXI_ADDR_WIDTH)
+    ) exdes_tddrtsctrl_S_AXI_inst (
+        .S_AXI_ACLK       (s_axi_aclk),
+        .S_AXI_ARESETN    (s_axi_aresetn),
+        .S_AXI_AWADDR     (s_axi_awaddr),
+        .S_AXI_AWPROT     (s_axi_awprot),
+        .S_AXI_AWVALID    (s_axi_awvalid),
+        .S_AXI_AWREADY    (s_axi_awready),
+        .S_AXI_WDATA      (s_axi_wdata),
+        .S_AXI_WSTRB      (s_axi_wstrb),
+        .S_AXI_WVALID     (s_axi_wvalid),
+        .S_AXI_WREADY     (s_axi_wready),
+        .S_AXI_BRESP      (s_axi_bresp),
+        .S_AXI_BVALID     (s_axi_bvalid),
+        .S_AXI_BREADY     (s_axi_bready),
+        .S_AXI_ARADDR     (s_axi_araddr),
+        .S_AXI_ARPROT     (s_axi_arprot),
+        .S_AXI_ARVALID    (s_axi_arvalid),
+        .S_AXI_ARREADY    (s_axi_arready),
+        .S_AXI_RDATA      (s_axi_rdata),
+        .S_AXI_RRESP      (s_axi_rresp),
+        .S_AXI_RVALID     (s_axi_rvalid),
+        .S_AXI_RREADY     (s_axi_rready),
+        
+        .dac0_tdd_mode    (dac0_tdd_mode_sig),   
+        .dac1_tdd_mode    (dac1_tdd_mode_sig),   
+        .dac2_tdd_mode    (dac2_tdd_mode_sig),   
+        .dac3_tdd_mode    (dac3_tdd_mode_sig),   
+                                            
+        .adc0_tdd_mode    (adc0_tdd_mode_sig),   
+        .adc1_tdd_mode    (adc1_tdd_mode_sig),   
+        .adc2_tdd_mode    (adc2_tdd_mode_sig),   
+        .adc3_tdd_mode    (adc3_tdd_mode_sig),   
+                                            
+        .dac0_tdd_delay   (dac0_tdd_delay),  
+        .dac1_tdd_delay   (dac1_tdd_delay),  
+        .dac2_tdd_delay   (dac2_tdd_delay),  
+        .dac3_tdd_delay   (dac3_tdd_delay),  
+                                            
+        .adc0_tdd_delay   (adc0_tdd_delay),  
+        .adc1_tdd_delay   (adc1_tdd_delay),  
+        .adc2_tdd_delay   (adc2_tdd_delay),  
+        .adc3_tdd_delay   (adc3_tdd_delay),  
+                                            
+        .tile0_trig_delay (tile0_trig_delay),
+        .tile1_trig_delay (tile1_trig_delay),
+        .tile2_trig_delay (tile2_trig_delay),
+        .tile3_trig_delay (tile3_trig_delay),
+
+        .slot_length      (slot_length),  
+        .guard_length     (guard_length), 
+        .symbol_length    (symbol_length),
+        .symbol_type      (symbol_type),  
+        .mode             (mode),                           
+        .enable           (enable),
+        .rst_cnt          (rst_cnt),
+        .trig_symbol      (trig_symbol),
+        .trig_ofdm        (trig_ofdm),
+        .trig             (trig),
+        .ofdm_count       (ofdm_count)
+    );
+
+    // Slot counter
+    always @(posedge s_axi_aclk) begin
+      if (rst_cnt == 1'b1) begin
+        symbol_count <= 'd0;
+        symbol_inc   <= 1'b1;
+      end
+      else begin
+        if (symbol_count == symbol_length) begin
+          symbol_count  <= 'd0;
+          symbol_inc    <= 1'b1;
+        end
+        else begin
+          symbol_count <= symbol_count + 1;
+          symbol_inc   <= 1'b0;
+        end
+      end
+    end
+    
+    always @(posedge s_axi_aclk) begin
+      if (symbol_count == trig_symbol && ofdm_count == trig_ofdm) begin
+        auto_trig <= trig;
+      end
+    end
+    
+    // OFDM symbol count - 10 symbols per slot
+    always @(posedge s_axi_aclk) begin
+      if (rst_cnt == 1'b1) begin
+         ofdm_count  <= 'd0;
+      end
+      else if (symbol_inc == 1'b1) begin
+        if (ofdm_count == C_MAX_SYMBOLS - 1) begin
+          ofdm_count  <= 'd0;
+        end
+        else begin
+          ofdm_count <= ofdm_count + 1;
+        end
+      end
+    end
+    
+    // Symbol control
+    always @(posedge s_axi_aclk) begin
+      if (symbol_count < guard_length) begin
+        guard_active <= 1'b1;
+      end
+      else begin
+        guard_active <= 1'b0;
+      end
+    end
+<: if {$dac_num_tdd_inputs != 0} { :>
+<:   for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:     set conf0 [dict get $dac_slice_data_for_tile_config dac $i slice 0 settings] :>
+<:     set tdd_rts0 [dict get $conf0 tdd_rts] :>
+<:     set conf1 [dict get $dac_slice_data_for_tile_config dac $i slice 1 settings] :>
+<:     set tdd_rts1 [dict get $conf1 tdd_rts] :>
+<:     set conf2 [dict get $dac_slice_data_for_tile_config dac $i slice 2 settings] :>
+<:     set tdd_rts2 [dict get $conf2 tdd_rts] :>
+<:     set conf3 [dict get $dac_slice_data_for_tile_config dac $i slice 3 settings] :>
+<:     set tdd_rts3 [dict get $conf3 tdd_rts] :>
+<:     if {$tdd_rts0 == 1 || $tdd_rts1 == 1 || $tdd_rts2 == 1 || $tdd_rts3 == 1} { :>
+    always @(posedge s_axi_aclk) begin
+      if (symbol_type[ofdm_count] == 1'b0 || guard_active == 1'b1) begin
+<:       for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $dac_slice_configs dac ${i}${j} settings] :>
+<:         if {[dict get $conf PrintAxis] == 1} { :>
+<:           set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:           set tdd_rts [dict get $conf tdd_rts] :>
+<:           if {$tdd_rts != 0} { :>
+        dac<=:${i}${j}:>_tdd_mode <= 'd0;
+<:           } :>
+<:         } :>
+<:       } :>
+      end
+      else begin
+<:       for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $dac_slice_configs dac ${i}${j} settings] :>
+<:         if {[dict get $conf PrintAxis] == 1} { :>
+<:           set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:           set tdd_rts [dict get $conf tdd_rts] :>
+<:           if {$tdd_rts != 0} { :>
+        dac<=:${i}${j}:>_tdd_mode <= dac<=:$i:>_tdd_mode_sig[<=:$j:>];
+<:           } :>
+<:         } :>
+<:       } :>
+      end
+    end
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_num_tdd_inputs != 0} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set conf0 [dict get $adc_slice_data_for_tile_config adc $i slice 0 settings] :>
+<:     set tdd_rts0 [dict get $conf0 tdd_rts] :>
+<:     set conf1 [dict get $adc_slice_data_for_tile_config adc $i slice 1 settings] :>
+<:     set tdd_rts1 [dict get $conf1 tdd_rts] :>
+<:     set conf2 [dict get $adc_slice_data_for_tile_config adc $i slice 2 settings] :>
+<:     set tdd_rts2 [dict get $conf2 tdd_rts] :>
+<:     set conf3 [dict get $adc_slice_data_for_tile_config adc $i slice 3 settings] :>
+<:     set tdd_rts3 [dict get $conf3 tdd_rts] :>
+<:     if {$tdd_rts0 != 0 || $tdd_rts1 != 0 || $tdd_rts2 != 0 || $tdd_rts3 != 0} { :>
+    always @(posedge s_axi_aclk) begin
+        if (symbol_type[ofdm_count] == 1'b1 || guard_active == 1'b1) begin
+<:       for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $adc_slice_configs adc ${i}${j} settings] :>
+<:         if {[dict get $conf PrintAxis] == 1} { :>
+<:           set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:           set tdd_rts [dict get $conf tdd_rts] :>
+<:           if {$tdd_rts != 0} { :>
+        adc<=:${i}${j}:>_tdd_mode <= 'd0;
+<:           } :>
+<:         } :>
+<:       } :>
+      end
+      else begin
+<:       for { set j 0 } { $j <= 3 } { incr j } { :>
+<:         set conf [dict get $adc_slice_configs adc ${i}${j} settings] :>
+<:         if {[dict get $conf PrintAxis] == 1} { :>
+<:           set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:           set tdd_rts [dict get $conf tdd_rts] :>
+<:           if {$tdd_rts != 0} { :>
+        adc<=:${i}${j}:>_tdd_mode <= adc<=:$i:>_tdd_mode_sig[<=:$j:>];
+<:           } :>
+<:         } :>
+<:       } :>
+      end
+    end
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$adc_num_tdd_inputs != 0} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set conf0 [dict get $adc_slice_data_for_tile_config adc $i slice 0 settings] :>
+<:     set tdd_rts0 [dict get $conf0 tdd_rts] :>
+<:     set conf1 [dict get $adc_slice_data_for_tile_config adc $i slice 1 settings] :>
+<:     set tdd_rts1 [dict get $conf1 tdd_rts] :>
+<:     set conf2 [dict get $adc_slice_data_for_tile_config adc $i slice 2 settings] :>
+<:     set tdd_rts2 [dict get $conf2 tdd_rts] :>
+<:     set conf3 [dict get $adc_slice_data_for_tile_config adc $i slice 3 settings] :>
+<:     set tdd_rts3 [dict get $conf3 tdd_rts] :>
+<:     if {$tdd_rts0 != 0 || $tdd_rts1 != 0 || $tdd_rts2 != 0 || $tdd_rts3 != 0} { :>
+
+    <=: CompName :>_exdes_tddrtsctrl_count
+    # (.C_COUNT_WIDTH(C_TRIG_WIDTH)) 
+    trigger<=:$i:>_count (
+        .s_axi_aclk  (s_axi_aclk),
+        .sync_clk    (adc<=:$i:>_clk),
+        .delay       (tile<=:$i:>_trig_delay),
+        .trigger     (auto_trig),
+        .enable      (trigger_<=:$i:>)
+    );
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$dac_num_tdd_inputs != 0} { :>
+    <=: CompName :>_exdes_tddrtsctrl_count
+    # (.C_COUNT_WIDTH(C_TRIG_WIDTH)) 
+    trigger_ext_count (
+        .s_axi_aclk  (s_axi_aclk),
+<: if {$dac00_tdd_rts == 1 || $dac01_tdd_rts == 1 || $dac02_tdd_rts == 1 || $dac03_tdd_rts == 1} { :>
+        .sync_clk    (dac0_clk),
+        .delay       (tile0_trig_delay),
+<: } elseif {$dac10_tdd_rts == 1 || $dac11_tdd_rts == 1 || $dac12_tdd_rts == 1 || $dac13_tdd_rts == 1} { :>
+        .sync_clk    (dac1_clk),
+        .delay       (tile1_trig_delay),
+<: } elseif {$dac20_tdd_rts == 1 || $dac21_tdd_rts == 1 || $dac22_tdd_rts == 1 || $dac23_tdd_rts == 1} { :>
+        .sync_clk    (dac2_clk),
+        .delay       (tile2_trig_delay),
+<: } else { :>
+        .sync_clk    (dac3_clk),
+        .delay       (tile3_trig_delay),
+<: } :>
+        .trigger     (auto_trig),
+        .enable      (trigger_ext)
+    );
+<: } :>
+<: if {$adc_num_tdd_inputs != 0} { :>
+<:   for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:     set conf0 [dict get $adc_slice_data_for_tile_config adc $i slice 0 settings] :>
+<:     set tdd_rts0 [dict get $conf0 tdd_rts] :>
+<:     set conf1 [dict get $adc_slice_data_for_tile_config adc $i slice 1 settings] :>
+<:     set tdd_rts1 [dict get $conf1 tdd_rts] :>
+<:     set conf2 [dict get $adc_slice_data_for_tile_config adc $i slice 2 settings] :>
+<:     set tdd_rts2 [dict get $conf2 tdd_rts] :>
+<:     set conf3 [dict get $adc_slice_data_for_tile_config adc $i slice 3 settings] :>
+<:     set tdd_rts3 [dict get $conf3 tdd_rts] :>
+<:     if {$tdd_rts0 != 0 || $tdd_rts1 != 0 || $tdd_rts2 != 0 || $tdd_rts3 != 0} { :>
+    
+    // Synchronise memory enables to appropriate ADC clocks
+    always @(posedge adc<=:$i:>_clk) begin
+      enablehwtrig_tile<=:$i:>_meta <= enable[<=:$i:>];
+      enablehwtrig_tile<=:$i:>_sync <= enablehwtrig_tile<=:$i:>_meta;
+      hw_trigger_en_<=:$i:>         <= enablehwtrig_tile<=:$i:>_sync;
+    end
+<:     } :>
+<:   } :>
+<: } :>
+
+endmodule

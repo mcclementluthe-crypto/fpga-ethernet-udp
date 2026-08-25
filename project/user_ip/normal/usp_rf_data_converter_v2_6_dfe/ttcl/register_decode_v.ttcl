@@ -1,0 +1,264 @@
+<#: ttcl/variables.ttcl :>
+<: set CompName [getComponentNameString] :>
+<: setFileName [ttcl_string_concat $CompName "_register_decode"] :>
+<: setOutputDirectory  "synth" :>
+<: setFileExtension ".v" :>
+//----------------------------------------------------------------------------
+// Title : Address Decode
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+// File : <=: $CompName :>"_register_decode.v
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ns / 1ps
+
+module <=: CompName :>_register_decode (
+  input      [17:0]  bus2ip_addr,
+  input              bus2ip_rdce,
+  input              bus2ip_wrce,
+  output reg [17:0]  chip_select,
+  output     [65:0]  bank0_read,
+  output    [200:0]  bank1_read,
+  output             bank2_read,
+  output    [200:0]  bank3_read,
+  output             bank4_read,
+  output    [200:0]  bank5_read,
+  output             bank6_read,
+  output    [200:0]  bank7_read,
+  output             bank8_read,
+  output    [200:0]  bank9_read,
+  output             bank10_read,
+  output    [200:0]  bank11_read,
+  output             bank12_read,
+  output    [200:0]  bank13_read,
+  output             bank14_read,
+  output    [200:0]  bank15_read,
+  output             bank16_read,
+  output     [65:0]  bank0_write,
+  output    [200:0]  bank1_write,
+  output             bank2_write,
+  output    [200:0]  bank3_write,
+  output             bank4_write,
+  output    [200:0]  bank5_write,
+  output             bank6_write,
+  output    [200:0]  bank7_write,
+  output             bank8_write,
+  output    [200:0]  bank9_write,
+  output             bank10_write,
+  output    [200:0]  bank11_write,
+  output             bank12_write,
+  output    [200:0]  bank13_write,
+  output             bank14_write,
+  output    [200:0]  bank15_write,
+  output             bank16_write,
+  output             axi_rdce,
+  output             axi_wrce
+);
+
+  reg  [2047:0] reg_select;
+
+// Decode 18 banks:
+// Bank 1 start at 0x00000
+// Bank 2 start at 0x02000
+// Bank 3 start at 0x04000
+// Bank 4 start at 0x08000
+
+always @(bus2ip_addr)
+begin
+
+  //Generate 4 top level chip selects
+  if (bus2ip_addr[17:13] == 5'h00)
+    chip_select <= 18'h00001;
+  else if (bus2ip_addr[17:13] == 5'h01)
+    chip_select <= 18'h00002;
+  else if (bus2ip_addr[17:13] == 5'h02)
+    chip_select <= 18'h00004;
+  else if (bus2ip_addr[17:13] == 5'h03)
+    chip_select <= 18'h00008;
+  else if (bus2ip_addr[17:13] == 5'h04)
+    chip_select <= 18'h00010;
+  else if (bus2ip_addr[17:13] == 5'h05)
+    chip_select <= 18'h00020;
+  else if (bus2ip_addr[17:13] == 5'h06)
+    chip_select <= 18'h00040;
+  else if (bus2ip_addr[17:13] == 5'h07)
+    chip_select <= 18'h00080;
+  else if (bus2ip_addr[17:13] == 5'h08)
+    chip_select <= 18'h00100;
+  else if (bus2ip_addr[17:13] == 5'h09)
+    chip_select <= 18'h00200;
+  else if (bus2ip_addr[17:13] == 5'h0A)
+    chip_select <= 18'h00400;
+  else if (bus2ip_addr[17:13] == 5'h0B)
+    chip_select <= 18'h00800;
+  else if (bus2ip_addr[17:13] == 5'h0C)
+    chip_select <= 18'h01000;
+  else if (bus2ip_addr[17:13] == 5'h0D)
+    chip_select <= 18'h02000;
+  else if (bus2ip_addr[17:13] == 5'h0E)
+    chip_select <= 18'h04000;
+  else if (bus2ip_addr[17:13] == 5'h0F)
+    chip_select <= 18'h08000;
+  else if (bus2ip_addr[17:13] == 5'h10)
+    chip_select <= 18'h10000;
+  else if (bus2ip_addr[17:13] == 5'h11)
+    chip_select <= 18'h20000;
+  else
+    chip_select <= 18'h00000;
+
+  //Generate a maximum of 2048 low level register selects (32bit registers)
+  reg_select[2047:0] = 2048'h0;   //This is the maximum we can get out of 2K
+
+  case (bus2ip_addr[11:2])
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+    10'd<=: $i:>     : reg_select[<=: $i:>]   = 1'b1;
+<: } :>
+  endcase
+end
+  // ------------------------------------------------------------
+  // Current decoding will never use chip_select <= 18'h00002; //
+  // ------------------------------------------------------------
+  // Control/Status: 0x00-0x01FFF gives a max of 32 registers
+<: for { set i 0 } { $i <= 65 } { incr i } { :>
+  assign bank0_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[0] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 0 Control Status: 0x04000-0x05FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank1_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[2] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 0: DRP 0x06000-0x07FFF
+  assign bank2_write = (chip_select[3] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // DAC 1 Control Status: 0x08000-0x09FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank3_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[4] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 1 DRP: 0x0A000-0x0BFFF
+  assign bank4_write  = (chip_select[5] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // DAC 2 Control Status: 0x0C000-0x0DFFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank5_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[6] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 2 DRP: 0x0E000-0x0FFFF
+  assign bank6_write  = (chip_select[7] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // DAC 3 Control Status: 0x10000-0x1FFFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank7_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[8] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 3 DRP: 0x12000-0x13FFF
+  assign bank8_write = (chip_select[9] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // ADC 0 Control Status: 0x14000-0x15FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank9_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[10] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 0 DRP: 0x16000-0x17FFF
+  assign bank10_write = (chip_select[11] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+ // ADC 1 Control Status: 0x18000-0x19FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank11_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[12] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 1 DRP: 0x1A000-0x1BFFF
+  assign bank12_write = (chip_select[13] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // ADC 2 Control Status: 0x1C000-0x1DFFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank13_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[14] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 2 DRP: 0x1E000-0x1FFFF
+  assign bank14_write = (chip_select[15] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // ADC 3 Control Status: 0x20000-0x21FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank15_write[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[16] & bus2ip_wrce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 3 DRP: 0x22000-0x23FFF
+  assign bank16_write  = (chip_select[17] & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+  // Control Status: 0x00000-0x01FFF
+<: for { set i 0 } { $i <= 65 } { incr i } { :>
+  assign bank0_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[0] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 0 Control Status: 0x04000-0x05FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank1_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[2] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 0: DRP 0x06000-0x07FFF
+  assign bank2_read = (chip_select[3] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // DAC 1 Control Status: 0x08000-0x09FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank3_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[4] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 1 DRP: 0x0A000-0x0BFFF
+  assign bank4_read = (chip_select[5] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // DAC 2 Control Status: 0x0C000-0x0DFFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank5_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[6] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 2 DRP: 0x0E000-0x0FFFF
+  assign bank6_read  = (chip_select[7] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // DAC 3 Control Status: 0x10000-0x11FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank7_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[8] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // DAC 3 DRP: 0x12000-0x13FFF
+  assign bank8_read = (chip_select[9] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // ADC 0 Control Status: 0x14000-0x15FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank9_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[10] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 0 DRP: 0x16000-0x17FFF
+  assign bank10_read = (chip_select[11] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // ADC 1 Control Status: 0x18000-0x19FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank11_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[12] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 1 DRP: 0x1A000-0x1BFFF
+  assign bank12_read = (chip_select[13] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // ADC 2 Control Status: 0x1C000-0x1DFFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank13_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[14] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 2 DRP: 0x1E000-0x1FFFF
+  assign bank14_read = (chip_select[15] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  // ADC 3 Control Status: 0x20000-0x21FFF
+<: for { set i 0 } { $i <= 200 } { incr i } { :>
+  assign bank15_read[<=: $i:>]  = (reg_select[<=: $i:>]  & chip_select[16] & bus2ip_rdce) ? 1'b1 : 1'b0;
+<: } :>
+
+  // ADC 3 DRP: 0x22000-0x23FFF
+  assign bank16_read  = (chip_select[17] & bus2ip_rdce) ? 1'b1 : 1'b0;
+
+  assign axi_rdce = ((chip_select[0] || chip_select[1] || chip_select[2] || chip_select[4] || chip_select[6] ||chip_select[8] || chip_select[10] || chip_select[12] || chip_select[14] || chip_select[16]) & bus2ip_rdce) ? 1'b1 : 1'b0;
+  assign axi_wrce = ((chip_select[0] || chip_select[1] || chip_select[2] || chip_select[4] || chip_select[6] ||chip_select[8] || chip_select[10] || chip_select[12] || chip_select[14] || chip_select[16]) & bus2ip_wrce) ? 1'b1 : 1'b0;
+
+endmodule

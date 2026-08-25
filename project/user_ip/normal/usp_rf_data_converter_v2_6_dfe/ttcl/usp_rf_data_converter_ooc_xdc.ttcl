@@ -1,0 +1,84 @@
+<#: ttcl/variables.ttcl :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+<: setFileUsedIn { out_of_context synthesis implementation } :>
+<: setFileName [ttcl_string_concat $CompName "_ooc"] :>
+<: setFileExtension ".xdc" :>
+# This constraints file contains default clock frequencies to be used during out-of-context flows such as
+# OOC Synthesis and Hierarchical Designs. For best results the frequencies should be modified
+# to match the target frequencies.
+# This constraints file is not used in normal top-down synthesis (the default flow of Vivado)
+#---------------------------------------------------------------------
+#---------------------------------------------------------------------
+#
+<: set comm_prefix "#" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+#
+#---------------------------------------------------------------------
+
+#######################################################################
+# Clock frequencies for OOC flow - maximum supported                  #
+#######################################################################
+# Set AXI-Lite Clock to <=: axiclk_freq :>MHz
+create_clock -period <=: axiclk_period :> -name <=: CompName :>_axi_aclk [get_ports s_axi_aclk]
+
+<: if {$adc0_on} { :>
+# ADC Reference Clock for Tile 0 running at <=:$adc0_refclk_freq:> MHz
+create_clock -period <=: adc0_refclk_period :> -name <=: CompName :>_adc0_clk [get_ports adc0_clk_p]
+
+<: } :>
+<: if {$adc1_on} { :>
+# ADC Reference Clock for Tile 1 running at <=:$adc1_refclk_freq:> MHz
+create_clock -period <=: adc1_refclk_period :> -name <=: CompName :>_adc1_clk [get_ports adc1_clk_p]
+
+<: } :>
+<: if {$adc2_on} { :>
+# ADC Reference Clock for Tile 2 running at <=:$adc2_refclk_freq:> MHz
+create_clock -period <=: adc2_refclk_period :> -name <=: CompName :>_adc2_clk [get_ports adc2_clk_p]
+
+<: } :>
+<: if {$adc3_on} { :>
+# ADC Reference Clock for Tile 3 running at <=:$adc3_refclk_freq:> MHz
+create_clock -period <=: adc3_refclk_period :> -name <=: CompName :>_adc3_clk [get_ports adc3_clk_p]
+
+<: } :>
+<: if {$dac0_on} { :>
+# DAC Reference Clock for Tile 0 running at <=:$dac0_refclk_freq:> MHz
+create_clock -period <=: dac0_refclk_period :> -name <=: CompName :>_dac0_clk [get_ports dac0_clk_p]
+
+<: } :>
+<: if {$dac1_on && $dac1_slices == 4} { :>
+# DAC Reference Clock for Tile 1 running at <=:$dac1_refclk_freq:> MHz
+create_clock -period <=: dac1_refclk_period :> -name <=: CompName :>_dac1_clk [get_ports dac1_clk_p]
+
+<: } :>
+<: if {$dac2_on} { :>
+# DAC Reference Clock for Tile 2 running at <=:$dac2_refclk_freq:> MHz
+create_clock -period <=: dac2_refclk_period :> -name <=: CompName :>_dac2_clk [get_ports dac2_clk_p]
+
+<: } :>
+<: if {$dac3_on && $dac3_slices == 4} { :>
+# DAC Reference Clock for Tile 3 running at <=:$dac3_refclk_freq:> MHz
+create_clock -period <=: dac3_refclk_period :> -name <=: CompName :>_dac3_clk [get_ports dac3_clk_p]
+
+<: } :>
+
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:     if {$tile_en} { :>
+<: set period [dict get $adc_axis_dict adc $adc_tile axis_aclk] :>
+#AXI Streaming Clock for ADC<=:$adc_tile:>
+create_clock -period <=: period :> -name <=: CompName :>_m<=:$adc_tile:>_axis_aclk [get_ports m<=:$adc_tile:>_axis_aclk]
+<:     } :>
+<:   } :>
+<: } :>
+
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:     if {$tile_en} { :>
+<: set period [dict get $dac_axis_dict dac $dac_tile axis_aclk] :>
+#AXI Streaming Clock for DAC<=:$dac_tile:>
+create_clock -period <=: period :> -name <=: CompName :>_s<=:$dac_tile:>_axis_aclk [get_ports s<=:$dac_tile:>_axis_aclk]
+<:     } :>
+<:   } :>
+<: } :>

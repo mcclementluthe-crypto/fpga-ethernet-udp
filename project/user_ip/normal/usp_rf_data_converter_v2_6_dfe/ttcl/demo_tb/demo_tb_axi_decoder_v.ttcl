@@ -1,0 +1,278 @@
+<#: ttcl/variables.ttcl :>
+<#: ttcl/data/var_map.ttcl :>
+<: setFileName "${CompName}_demo_tb_axi4l_decode" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".v" :>
+<: if {$use_bram == 0} { :>
+<: set interfaces 3 :>
+<: } else { :>
+<: set interfaces 5 :>
+<: } :>
+<#: ttcl/disclaimer_hash.ttcl :>
+`timescale 1ps / 1ps
+module <=:[getFileName]:> #(
+
+   parameter loweraddrwidth = 20,
+<: if {$use_bram == 1} { :>
+   parameter loweraddrwidth_i = 20,
+<: } :>
+   parameter decodewidth    = <=:[expr int(ceil(log($interfaces)/log(2)))]:>,
+   parameter strobewidth    = <=: $interfaces :>,
+<: if {$use_bram == 1} { :>
+   parameter axiaddrwidth   = loweraddrwidth_i + decodewidth
+<: } else { :>
+   parameter axiaddrwidth   = loweraddrwidth + decodewidth
+<: } :>
+
+   ) (
+   (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 clk CLK" *)
+   (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_dec_axi, ASSOCIATED_RESET reset" *)
+   input  wire clk                ,
+   (* X_INTERFACE_INFO = "xilinx.com:signal:reset:1.0 reset RST" *)
+   (* X_INTERFACE_PARAMETER = "POLARITY ACTIVE_LOW" *)
+   input  wire s_axi_aresetn      ,
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+   // AXI M <=:$i:>
+<: if {$use_bram == 0 || $i != 0} { :>
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi AWADDR"  *) output wire [loweraddrwidth-1:0] m<=:$i:>_axi_awaddr   , //
+<: } else { :>
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi AWADDR"  *) output wire [loweraddrwidth_i-1:0] m<=:$i:>_axi_awaddr   , //
+<: } :>
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi AWVALID" *) output wire                      m<=:$i:>_axi_awvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi AWREADY" *) input  wire                      m<=:$i:>_axi_awready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi WDATA"   *) output wire [31:0]               m<=:$i:>_axi_wdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi WSTRB"   *) output wire  [3:0]               m<=:$i:>_axi_wstrb    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi WVALID"  *) output wire                      m<=:$i:>_axi_wvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi WREADY"  *) input  wire                      m<=:$i:>_axi_wready   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi BRESP"   *) input  wire  [1:0]               m<=:$i:>_axi_bresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi BVALID"  *) input  wire                      m<=:$i:>_axi_bvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi BREADY"  *) output wire                      m<=:$i:>_axi_bready   , //
+<: if {$use_bram == 0 || $i != 0} { :>
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi ARADDR"  *) output wire [loweraddrwidth-1:0] m<=:$i:>_axi_araddr   , //
+<: } else { :>
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi ARADDR"  *) output wire [loweraddrwidth_i-1:0] m<=:$i:>_axi_araddr   , //
+<: } :>
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi ARVALID" *) output wire                      m<=:$i:>_axi_arvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi ARREADY" *) input  wire                      m<=:$i:>_axi_arready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi RDATA"   *) input  wire [31:0]               m<=:$i:>_axi_rdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi RRESP"   *) input  wire  [1:0]               m<=:$i:>_axi_rresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi RVALID"  *) input  wire                      m<=:$i:>_axi_rvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 m<=:$i:>_dec_axi RREADY"  *) output wire                      m<=:$i:>_axi_rready   , // 
+
+<: } :>   
+   // AXI-Lite Interface
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi AWADDR"  *) input  wire [axiaddrwidth-1:0] s_axi_awaddr   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi AWVALID" *) input  wire                    s_axi_awvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi AWREADY" *) output reg                     s_axi_awready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WDATA"   *) input  wire [31:0]             s_axi_wdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WSTRB"   *) input  wire  [3:0]             s_axi_wstrb    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WVALID"  *) input  wire                    s_axi_wvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WREADY"  *) output reg                     s_axi_wready   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi BRESP"   *) output reg   [1:0]             s_axi_bresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi BVALID"  *) output reg                     s_axi_bvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi BREADY"  *) input  wire                    s_axi_bready   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi ARADDR"  *) input  wire [axiaddrwidth-1:0] s_axi_araddr   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi ARVALID" *) input  wire                    s_axi_arvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi ARREADY" *) output reg                     s_axi_arready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RDATA"   *) output reg  [31:0]             s_axi_rdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RRESP"   *) output reg   [1:0]             s_axi_rresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RVALID"  *) output reg                     s_axi_rvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RREADY"  *) input  wire                    s_axi_rready     // 
+
+);
+
+// new signals
+wire [strobewidth-1:0]               strobe_w;
+wire [strobewidth-1:0]               strobe_r;
+reg  [strobewidth-1:0]               strobe_rr = 0;
+reg  [strobewidth-1:0]               strobe_ww = 0;
+wire [strobewidth-1:0]               strobe_w_m;
+wire [strobewidth-1:0]               strobe_r_m;
+
+<: if {$use_bram == 0} { :>
+wire [axiaddrwidth-1:loweraddrwidth] address_decode_w;
+wire [axiaddrwidth-1:loweraddrwidth] address_decode_r;
+reg  [axiaddrwidth-1:loweraddrwidth] address_decode_rr=0;
+reg  [axiaddrwidth-1:loweraddrwidth] address_decode_ww=0;
+wire [axiaddrwidth-1:loweraddrwidth] address_decode_w_m;
+wire [axiaddrwidth-1:loweraddrwidth] address_decode_r_m;
+
+reg                                  w_inFlight=0;
+reg                                  r_inFlight=0;
+
+assign address_decode_w = s_axi_awaddr[axiaddrwidth-1:loweraddrwidth];
+assign address_decode_r = s_axi_araddr[axiaddrwidth-1:loweraddrwidth];
+<: } else { :>
+wire [axiaddrwidth-1:loweraddrwidth_i] address_decode_w;
+wire [axiaddrwidth-1:loweraddrwidth_i] address_decode_r;
+reg  [axiaddrwidth-1:loweraddrwidth_i] address_decode_rr=0;
+reg  [axiaddrwidth-1:loweraddrwidth_i] address_decode_ww=0;
+wire [axiaddrwidth-1:loweraddrwidth_i] address_decode_w_m;
+wire [axiaddrwidth-1:loweraddrwidth_i] address_decode_r_m;
+
+reg                                    w_inFlight=0;
+reg                                    r_inFlight=0;
+
+assign address_decode_w = s_axi_awaddr[axiaddrwidth-1:loweraddrwidth_i];
+assign address_decode_r = s_axi_araddr[axiaddrwidth-1:loweraddrwidth_i];
+<: } :>
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+assign strobe_w[<=:$i:>] = address_decode_w == <=:$i:> ? 1 : 0;
+assign strobe_r[<=:$i:>] = address_decode_r == <=:$i:> ? 1 : 0;
+<: } :>
+
+// Does not need a reset. Only stores when valid   
+always @(posedge clk) begin
+   if(s_axi_arvalid) begin
+      strobe_rr         <= strobe_r;
+   end
+   if(s_axi_arvalid & s_axi_arready) begin
+      address_decode_rr <= address_decode_r;
+   end
+   if(s_axi_awvalid) begin
+      strobe_ww         <= strobe_w;
+   end
+   if(s_axi_awvalid & s_axi_awready) begin
+      address_decode_ww <= address_decode_w;
+   end
+end
+
+// In flight strobes. Our AXI4 enpoints can only handle one transaction at a time, and 
+// we need to keep a track of the address used to decode the strobes back to the master.
+// We can register the decoded strobe's (see above), but we also need to know when an 
+// access in flight or not so the correct address is used for mux/demuxuing the strobes.
+// We can only decode the strobes using the address, therefore an access is started when
+// we decode an address.
+
+always @(posedge clk) begin
+   if(~w_inFlight)
+      if(s_axi_awvalid & s_axi_awready)
+         w_inFlight <= 1'd1;
+      else
+         w_inFlight <= w_inFlight;
+   else
+      if((s_axi_bready & s_axi_bvalid) & (~(s_axi_awvalid & s_axi_awready)) )
+         w_inFlight <= 1'd0;
+      else
+         w_inFlight <= w_inFlight;
+end
+
+always @(posedge clk) begin
+   if(~r_inFlight)
+      if(s_axi_arvalid & s_axi_arready)
+         r_inFlight <= 1'd1;
+      else
+         r_inFlight <= r_inFlight;
+   else
+      if((s_axi_rready & s_axi_rvalid) & (~(s_axi_arvalid & s_axi_arready)) )
+         r_inFlight <= 1'd0;
+      else
+         r_inFlight <= r_inFlight;
+end
+
+
+// If the incoming address is valid&ready or we valid&notInFlight, we must use the incoming
+// address, otherwise use the locally registerd address.
+// The logic is the same for both the read and write channels
+
+assign strobe_r_m         = (s_axi_arvalid & s_axi_arready) | (~r_inFlight & s_axi_arvalid) ? strobe_r         : strobe_rr;
+assign address_decode_r_m = (s_axi_arvalid & s_axi_arready) | (~r_inFlight & s_axi_arvalid) ? address_decode_r : address_decode_rr;
+
+assign strobe_w_m         = (s_axi_awvalid & s_axi_awready) | (~w_inFlight & s_axi_awvalid) ? strobe_w         : strobe_ww;
+assign address_decode_w_m = (s_axi_awvalid & s_axi_awready) | (~w_inFlight & s_axi_awvalid) ? address_decode_w : address_decode_ww;
+
+// Signal pass throughs
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+<: if {$use_bram == 0 || $i == 0} { :>
+ assign m<=:$i:>_axi_awaddr   = s_axi_awaddr  ; // 
+ assign m<=:$i:>_axi_wdata    = s_axi_wdata   ; // 
+ assign m<=:$i:>_axi_araddr   = s_axi_araddr  ; //
+<: } else { :>
+ assign m<=:$i:>_axi_awaddr   = s_axi_awaddr[loweraddrwidth-1:0]  ; // 
+ assign m<=:$i:>_axi_wdata    = s_axi_wdata   ; // 
+ assign m<=:$i:>_axi_araddr   = s_axi_araddr[loweraddrwidth-1:0]  ; //
+<: } :>
+<: } :>
+
+always @(*) begin
+case(address_decode_r_m)
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+<=:[format "'d%-5d" $i]:>: begin
+          s_axi_rdata   = m<=:$i:>_axi_rdata  ; //
+          s_axi_rresp   = m<=:$i:>_axi_rresp  ; //
+          s_axi_rvalid  = m<=:$i:>_axi_rvalid ; //
+          end
+
+<: } :>   
+default:  begin
+          s_axi_rdata   = 'd0 ; //
+          s_axi_rresp   = 'd0 ; //
+          s_axi_rvalid  = 'd0 ; //
+          end
+endcase
+end
+
+always @(*) begin
+case(address_decode_r)
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+<=:[format "'d%-5d" $i]:>: begin
+          s_axi_arready = m<=:$i:>_axi_arready ; //
+          end
+
+<: } :>   
+default:  begin
+          s_axi_arready = 'd0 ; //
+          end
+endcase
+end
+
+always @(*) begin
+case(address_decode_w_m)
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+<=:[format "'d%-5d" $i]:>: begin
+          s_axi_wready   = m<=:$i:>_axi_wready ; //
+          s_axi_bresp    = m<=:$i:>_axi_bresp  ; //
+          s_axi_bvalid   = m<=:$i:>_axi_bvalid ; //
+          end
+
+<: } :>   
+default:  begin
+          s_axi_wready   = 'd0 ; //
+          s_axi_bresp    = 'd0 ; //
+          s_axi_bvalid   = 'd0 ; //
+          end
+endcase
+end
+
+always @(*) begin
+case(address_decode_w)
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+<=:[format "'d%-5d" $i]:>: begin
+          s_axi_awready  = m<=:$i:>_axi_awready; //
+          end
+
+<: } :>   
+default:  begin
+          s_axi_awready  = 'd0 ; //
+          end
+endcase
+end
+
+<: for { set i 0 } { $i < $interfaces } { incr i } { :>
+assign m<=:$i:>_axi_awvalid  = strobe_w_m[<=:$i:>] ? s_axi_awvalid : 'd0 ; // 
+assign m<=:$i:>_axi_wvalid   = strobe_w_m[<=:$i:>] ? s_axi_wvalid  : 'd0 ; // 
+assign m<=:$i:>_axi_wstrb    = strobe_w_m[<=:$i:>] ? s_axi_wstrb   : 'd0 ; // 
+assign m<=:$i:>_axi_bready   = strobe_w_m[<=:$i:>] ? s_axi_bready  : 'd0 ; // 
+assign m<=:$i:>_axi_arvalid  = strobe_r_m[<=:$i:>] ? s_axi_arvalid : 'd0 ; // 
+assign m<=:$i:>_axi_rready   = strobe_r_m[<=:$i:>] ? s_axi_rready  : 'd0 ; // 
+
+<: } :>
+
+endmodule

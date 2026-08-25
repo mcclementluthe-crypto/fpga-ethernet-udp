@@ -1,0 +1,474 @@
+<#: ttcl/variables.ttcl :>
+<: setFileName $CompName :>
+<: setOutputDirectory "synth" :>
+<: setFileExtension ".xdc" :>
+<: setFileProcessingOrder LATE :>
+#----------------------------------------------------------------------
+# Title      : Constraints for UltraScale+ RF Data Converter
+#----------------------------------------------------------------------
+# File       : <=: CompName :>_block.xdc
+#----------------------------------------------------------------------
+# Description: Xilinx Constraint file for
+#              UltraScale+ RF Data Converter core
+#---------------------------------------------------------------------
+#
+<: set comm_prefix "#" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+#
+#---------------------------------------------------------------------
+
+#------------------------------------------
+# LOCATION CONSTRAINTS
+#------------------------------------------
+<: if {$ipType == 0 || $ipType == 1} { :>
+
+<: if {[regexp -nocase -- {xcvu3p_jfm9rfvu4p.*} $c_xdevice] == 1} { :>
+set_property LOC HSADC_X0Y2 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSADC_X0Y0 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+set_property LOC HSADC_X0Y3 [get_cells -hier -filter {name =~ */rx3_u_adc}]
+set_property LOC HSDAC_X0Y1 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC HSDAC_X0Y0 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<: } elseif {[regexp -nocase -- {xcvu[39]+p.*} $c_xdevice] == 1} { :>
+<:     if {$SLRSELECT == 0} { :>
+set_property LOC HSADC_X0Y0 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSADC_X0Y2 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+set_property LOC HSDAC_X0Y0 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC HSDAC_X0Y1 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<:     } elseif  {$SLRSELECT == 1} { :>
+set_property LOC HSADC_X0Y3 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y4 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSADC_X0Y5 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+set_property LOC HSDAC_X0Y2 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC HSDAC_X0Y3 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<:     } elseif  {$SLRSELECT == 2} { :>
+set_property LOC HSADC_X0Y6 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y7 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSADC_X0Y8 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+set_property LOC HSDAC_X0Y4 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC HSDAC_X0Y5 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<:     } :>
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf2p.*} $c_xdevice] == 1 || [regexp -nocase -- {xcku11p.*} $c_xdevice] == 1} { :>
+set_property LOC HSADC_X0Y0 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSDAC_X0Y0 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf1p.*} $c_xdevice] == 1} { :>
+set_property LOC HSADC_X0Y0 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSDAC_X0Y0 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq68dr.*} $c_xdevice] == 1} { :>
+set_property LOC HSADC_X0Y0 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSADC_X0Y2 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+set_property LOC HSADC_X0Y3 [get_cells -hier -filter {name =~ */rx3_u_adc}]
+set_property LOC HSDAC_X0Y2 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC HSDAC_X0Y3 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq52dr.*} $c_xdevice] == 1} { :>
+set_property LOC HSADC_X0Y2 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y3 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSDAC_X0Y2 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+<: } else { :>
+set_property LOC HSADC_X0Y0 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC HSADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+set_property LOC HSADC_X0Y2 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+set_property LOC HSADC_X0Y3 [get_cells -hier -filter {name =~ */rx3_u_adc}]
+set_property LOC HSDAC_X0Y0 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC HSDAC_X0Y1 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<: } :>
+<:   if {$dac_tiles == 4} { :>
+set_property LOC HSDAC_X0Y2 [get_cells -hier -filter {name =~ */tx2_u_dac}]
+set_property LOC HSDAC_X0Y3 [get_cells -hier -filter {name =~ */tx3_u_dac}]
+<:   } :>
+<: } elseif  {$ipType == 2 || $ipType == 3} { :>
+
+set_property LOC RFADC_X0Y0 [get_cells -hier -filter {name =~ */rx0_u_adc}]
+set_property LOC RFADC_X0Y1 [get_cells -hier -filter {name =~ */rx1_u_adc}]
+<:   if {$adc_tiles > 2} { :>
+set_property LOC RFADC_X0Y2 [get_cells -hier -filter {name =~ */rx2_u_adc}]
+<:   } :>
+<:   if {$adc_tiles > 3} { :>
+set_property LOC RFADC_X0Y3 [get_cells -hier -filter {name =~ */rx3_u_adc}]
+<:   } :>
+set_property LOC RFDAC_X0Y0 [get_cells -hier -filter {name =~ */tx0_u_dac}]
+set_property LOC RFDAC_X0Y1 [get_cells -hier -filter {name =~ */tx1_u_dac}]
+<:   if {$dac_tiles == 4} { :>
+set_property LOC RFDAC_X0Y2 [get_cells -hier -filter {name =~ */tx2_u_dac}]
+set_property LOC RFDAC_X0Y3 [get_cells -hier -filter {name =~ */tx3_u_dac}]
+<:   } :>
+<: } :>
+
+
+<: if {$ipType == 0 || $ipType == 1} { :>
+<:   foreach tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:     if {[dict get $adc_tile_data_for_tile_config adc $tile settings multi_sync]} { :>
+create_pblock pblock_rf_conv_data_align_adc<=:$tile:>
+add_cells_to_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] [get_cells -hier * -filter "name =~ *i_rf_conv_mt_data_align_adc<=:$tile:>* || name =~ *i_rf_conv_mt_mrk_counter_adc<=:$tile:>*"]
+<: if {[regexp -nocase -- {xcvu3p_jfm9rfvu4p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {[lindex {4 3 2 5} $tile] + $SLRSELECT*6}]:>:CLOCKREGION_X5Y<=:[expr {[lindex {4 3 2 5} $tile] + $SLRSELECT*6}]:>}
+<: } elseif {[regexp -nocase -- {xcvu[39]+p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+$SLRSELECT*5}]:>:CLOCKREGION_X1Y<=:[expr {$tile+$SLRSELECT*5}]:>}
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf2p.*} $c_xdevice] == 1 || [regexp -nocase -- {xcku11p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+$SLRSELECT*3}]:>:CLOCKREGION_X1Y<=:[expr {$tile+$SLRSELECT*3}]:>}
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf1p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+$SLRSELECT*3}]:>:CLOCKREGION_X1Y<=:[expr {$tile+$SLRSELECT*3}]:>}
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq68dr.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+2+$SLRSELECT*6}]:>:CLOCKREGION_X5Y<=:[expr {$tile+2+$SLRSELECT*6}]:>}
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq52dr.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+4+$SLRSELECT*3}]:>:CLOCKREGION_X5Y<=:[expr {$tile+4+$SLRSELECT*3}]:>}
+<: } else { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:$tile:>:CLOCKREGION_X5Y<=:$tile:>}
+<: } :>
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$ipType == 0 || $ipType == 1} { :>
+<:   foreach tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:     if {[dict get $dac_tile_data_for_tile_config dac $tile settings multi_sync]} { :>
+create_pblock pblock_rf_conv_data_align_dac<=:$tile:>
+add_cells_to_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] [get_cells -hier * -filter "name =~ *i_rf_conv_mt_data_align_dac<=:$tile:>*"]
+<: if {[regexp -nocase -- {xcvu3p_jfm9rfvu4p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {[lindex {1 0} $tile] + $SLRSELECT*6}]:>:CLOCKREGION_X5Y<=:[expr {[lindex {1 0} $tile] + $SLRSELECT*6}]:>}
+<: } elseif {[regexp -nocase -- {xcvu[39]+p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+3+$SLRSELECT*5}]:>:CLOCKREGION_X1Y<=:[expr {$tile+3+$SLRSELECT*5}]:>}
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf2p.*} $c_xdevice] == 1 || [regexp -nocase -- {xcku11p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+2+$SLRSELECT*3}]:>:CLOCKREGION_X1Y<=:[expr {$tile+2+$SLRSELECT*3}]:>}
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf1p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+2+$SLRSELECT*3}]:>:CLOCKREGION_X1Y<=:[expr {$tile+2+$SLRSELECT*3}]:>}
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq68dr.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+6+$SLRSELECT*6}]:>:CLOCKREGION_X5Y<=:[expr {$tile+6+$SLRSELECT*6}]:>}
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq52dr.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+6+$SLRSELECT*3}]:>:CLOCKREGION_X5Y<=:[expr {$tile+6+$SLRSELECT*3}]:>}
+<: } else { :>
+resize_pblock [get_pblocks pblock_rf_conv_data_align_dac<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+4}]:>:CLOCKREGION_X5Y<=:[expr {$tile+4}]:>}
+<: } :>
+<:     } :>
+
+<:   } :>
+<: } :>
+<: if {$ipType == 0 || $ipType == 1} { :>
+<: foreach tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $tile on] { :>
+<:     if {$tile_en} { :>
+<:       set adc_conf [dict get $adc_tile_data_for_tile_config adc $tile settings] :>
+<:       set sliceSum [dict get $adc_conf sliceSum] :>
+<:       if {[dict get $adc_slice_configs adc ${tile}0 settings Bypass_BG_Cal] || ([dict get $adc_slice_configs adc ${tile}1 settings Bypass_BG_Cal] && $sliceSum == 4) || [dict get $adc_slice_configs adc ${tile}2 settings Bypass_BG_Cal] || ([dict get $adc_slice_configs adc ${tile}3 settings Bypass_BG_Cal] && $sliceSum == 4)} { :>
+create_pblock pblock_bgcal_bypass_adc<=:$tile:>
+<:         if {[dict get $adc_slice_configs adc ${tile}0 settings Bypass_BG_Cal]} { :>
+add_cells_to_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] [get_cells -hier -filter "name =~ *i_gcb_adc<=:$tile:>0_subadc*/*"]
+<:         } :>
+<:         if {[dict get $adc_slice_configs adc ${tile}1 settings Bypass_BG_Cal] && $sliceSum == 4} { :>
+add_cells_to_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] [get_cells -hier -filter "name =~ *i_gcb_adc<=:$tile:>1_subadc*/*"]
+<:         } :>
+<:         if {[dict get $adc_slice_configs adc ${tile}2 settings Bypass_BG_Cal]} { :>
+add_cells_to_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] [get_cells -hier -filter "name =~ *i_gcb_adc<=:$tile:>2_subadc*/*"]
+<:         } :>
+<:         if {[dict get $adc_slice_configs adc ${tile}3 settings Bypass_BG_Cal] && $sliceSum == 4} { :>
+add_cells_to_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] [get_cells -hier -filter "name =~ *i_gcb_adc<=:$tile:>3_subadc*/*"]
+<:         } :>
+<: if {[regexp -nocase -- {xcvu3p_jfm9rfvu4p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {[lindex {4 3 2 5} $tile] + $SLRSELECT*6}]:>:CLOCKREGION_X5Y<=:[expr {[lindex {4 3 2 5} $tile] + $SLRSELECT*6}]:>}
+<: } elseif {[regexp -nocase -- {xcvu[39]+p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+$SLRSELECT*5}]:>:CLOCKREGION_X1Y<=:[expr {$tile+$SLRSELECT*5}]:>}
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf2p.*} $c_xdevice] == 1 || [regexp -nocase -- {xcku11p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+$SLRSELECT*3}]:>:CLOCKREGION_X1Y<=:[expr {$tile+$SLRSELECT*3}]:>}
+<: } elseif {[regexp -nocase -- {xcvu2p_jfm9rf1p.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X0Y<=:[expr {$tile+$SLRSELECT*3}]:>:CLOCKREGION_X1Y<=:[expr {$tile+$SLRSELECT*3}]:>}
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq68dr.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+2+$SLRSELECT*6}]:>:CLOCKREGION_X5Y<=:[expr {$tile+2+$SLRSELECT*6}]:>}
+<: } elseif {[regexp -nocase -- {xczu67dr_jfmzq52dr.*} $c_xdevice] == 1} { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:[expr {$tile+4+$SLRSELECT*3}]:>:CLOCKREGION_X5Y<=:[expr {$tile+4+$SLRSELECT*3}]:>}
+<: } else { :>
+resize_pblock [get_pblocks pblock_bgcal_bypass_adc<=:$tile:>] -add {CLOCKREGION_X4Y<=:$tile:>:CLOCKREGION_X5Y<=:$tile:>}
+<: } :>
+
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: } :>
+#------------------------------------------
+# TIMING CONSTRAINTS
+#------------------------------------------
+<: set opt "-internal -scope -user USP_RF_DATA_CONVERTER":>
+set ipif_read   [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+set rfams_clock_adc<=:$adc_tile:> [get_pins -filter {REF_PIN_NAME==FABRIC_CLK} -of [get_cells <=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc]]
+set_false_path -through $rfams_clock_adc<=:$adc_tile:> -to $ipif_read
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing ADC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==FABRIC_CLK} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing ADC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==FABRIC_CLK} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing ADC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==INTERNAL_FBRC_DIV2_MUX} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing ADC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==INTERNAL_FBRC_DIV2_MUX} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing ADC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==INTERNAL_FBRC_DIV1_MUX} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+<: } :>
+
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+set rfams_clock_dac<=:$dac_tile:> [get_pins -filter {REF_PIN_NAME==FABRIC_CLK} -of [get_cells <=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac]]
+set_false_path -through $rfams_clock_dac<=:$dac_tile:> -to $ipif_read
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing DAC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==FABRIC_CLK} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing DAC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==FABRIC_CLK} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing DAC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==INTERNAL_FBRC_MUX} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing DAC outputs to the status registers" \
+  -from [list [get_pins -filter {REF_PIN_NAME==INTERNAL_FBRC_MUX} -of [get_cells -hier -filter {name =~ "*<=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac"}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+<: } :>
+
+<: if {$adc0_multiSync} { :>
+set_false_path -through [get_pins -filter {REF_PIN_NAME=~mrk_*} -of [get_cells -hier -filter {name =~  *i_rf_conv_mt_mrk_counter_adc*}]] -to $ipif_read
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing the marker counter signals from the fabric to the management clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME=~C} -of [get_cells -hier -filter {name =~  *i_rf_conv_mt_mrk_counter_adc*mrk_cntr_ff_reg[*]}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing the marker counter signals from the fabric to the management clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME=~C} -of [get_cells -hier -filter {name =~  *i_rf_conv_mt_mrk_counter_adc*mrk_loc_ff_reg[*]}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing the marker counter signals from the fabric to the management clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME=~C} -of [get_cells -hier -filter {name =~  *i_rf_conv_mt_mrk_counter_adc*mrk_cntr_done_ff}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+set_false_path -through [get_pins -filter {REF_PIN_NAME =~ sysref_freq[*]} -of [get_cells -hier -filter {name =~ *i_mts_sysref_count_adc*}]] -to $ipif_read
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing the SYSREF frequency from the fabric to the management clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME =~ sysref_freq[*]} -of [get_cells -hier -filter {name =~ *i_mts_sysref_count_adc*}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+set_false_path -from [get_cells -hier -filter {name =~ */i_mts_sysref_count_adc/sysref_freq_ff_reg* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_mts_sysref_count_adc/sysref_freq_r_reg* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing SYSREF frequency count from fabric to management clocks" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */i_mts_sysref_count_adc/sysref_freq_ff_reg* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_mts_sysref_count_adc/sysref_freq_r_reg* && IS_SEQUENTIAL}]]]
+<:   if {$ipType == 0 || $ipType == 1} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */adc*_data_align_ctrl_ff* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Align control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-2 \
+  -tags "1033132" \
+  -description "Align control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Align control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+<:     if {$adc_mts_variable_fabric_width} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */adc*_max_words_ff* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Number of words control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_max_words_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-2 \
+  -tags "1033132" \
+  -description "Number of words control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_max_words_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-10 \
+  -tags "1033132" \
+  -description "Incorrectly flagged as combinatorial logic before a synchronizer" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_max_words_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_adc*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+<:     } :>
+<:   } :>
+<:   foreach tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:     if {[dict get $adc_tile_data_for_tile_config adc $tile settings multi_sync]} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */adc<=:$tile:>_cmn_control_ff_reg[12] && IS_SEQUENTIAL}] -through [get_pins -filter {REF_PIN_NAME==CONTROL_COMMON[12]} -of [get_cells -hier rx<=:$tile:>_u_adc]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing the MTS FIFO enable from the management to the fabric clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc<=:$tile:>_cmn_control_ff_reg[12] && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+<:     } :>
+<:   } :>
+<:   if {$ipType == 0 || $ipType == 1} { :>
+create_waiver <=:$opt:> -type CDC -id CDC-10 \
+  -tags "1033132" \
+  -description "Incorrectly flagged as combinatorial logic before a synchronizer" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *data_aligned_reg* && IS_SEQUENTIAL}]]]
+<:   } :>
+<: } :>
+<: if {$dac0_multiSync} { :>
+<:   if {$ipType == 0 || $ipType == 1} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */dac*_data_align_ctrl_ff* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Align control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-2 \
+  -tags "1033132" \
+  -description "Align control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Align control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_data_align_ctrl_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+<:     if {$dac_mts_variable_fabric_width} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */dac*_max_words_ff* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Number of words control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_max_words_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-2 \
+  -tags "1033132" \
+  -description "Number of words control is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_max_words_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-10 \
+  -tags "1033132" \
+  -description "Incorrectly flagged as combinatorial logic before a synchronizer" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_max_words_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_rf_conv_mt_data_align_dac*/*data_aligned_reg* && IS_SEQUENTIAL}]]]
+<:     } :>
+<:   } :>
+set_false_path -from [get_cells -hier -filter {name =~ */dac*_mrk_insert_dly_ff* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */sysref_dac_pedge_ff* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Marker delay to insert is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac*_mrk_insert_dly_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */sysref_dac_pedge_ff* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-2 \
+  -tags "1033132" \
+  -description "Marker delay to insert is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac_mrk_insert_dly_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */sysref_dac_pedge_ff* && IS_SEQUENTIAL}]]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Marker delay to insert is a constant control input during normal operation" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac_mrk_insert_dly_ff* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */sysref_dac_pedge_ff* && IS_SEQUENTIAL}]]]
+set_false_path -from [get_cells -hier -filter {name =~ */i_mts_sysref_count_dac/sysref_freq_ff_reg* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_mts_sysref_count_dac/sysref_freq_r_reg* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing SYSREF frequency count from fabric to management clocks" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */i_mts_sysref_count_dac/sysref_freq_ff_reg* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_mts_sysref_count_dac/sysref_freq_r_reg* && IS_SEQUENTIAL}]]]
+set_false_path -through [get_pins -filter {REF_PIN_NAME =~ sysref_freq[*]} -of [get_cells -hier -filter {name =~ *i_mts_sysref_count_dac*}]] -to $ipif_read
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Passing the SYSREF frequency from the fabric to the management clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME =~ sysref_freq[*]} -of [get_cells -hier -filter {name =~ *i_mts_sysref_count_dac*}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ *IP2Bus_Data_reg* && IS_SEQUENTIAL}]]]
+
+<:   foreach tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:     if {[dict get $dac_tile_data_for_tile_config dac $tile settings multi_sync]} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */dac<=:$tile:>_cmn_control_ff_reg[12] && IS_SEQUENTIAL}] -through [get_pins -filter {REF_PIN_NAME==CONTROL_COMMON[12]} -of [get_cells -hier tx<=:$tile:>_u_dac]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Passing the MTS FIFO enable from the management to the fabric clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */dac<=:$tile:>_cmn_control_ff_reg[12] && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==CONTROL_COMMON[12]} -of [get_cells -hier tx<=:$tile:>_u_dac]]]
+<:     } :>
+<:   } :>
+
+<: } :>
+<: if {$gcb_cal_bypass && $active_adcs != 0} { :>
+set_false_path -from [get_cells -hier -filter {name =~ */adc*_subadc*_gcb_coefficient_reg* && IS_SEQUENTIAL}] -to [get_cells -hier -filter {name =~ */i_gcb_adc*_subadc*/* && IS_SEQUENTIAL}]
+create_waiver <=:$opt:> -type CDC -id CDC-4 \
+  -tags "1033132" \
+  -description "Gain co-efficient is a constant control input" \
+  -from [list [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~ */adc*_subadc*_gcb_coefficient_reg* && IS_SEQUENTIAL}]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME==D} -of [get_cells -hier -filter {name =~ */i_gcb_adc*_subadc*/* && IS_SEQUENTIAL}]]]
+<: } :>
+
+###############################################################################
+# Fabric clock timing constraints
+###############################################################################
+set <=: CompName :>_axi_aclk  [get_clocks -of_objects [get_ports s_axi_aclk]]
+
+<: foreach adc_tile [dict keys [dict get $tile_dict converter "adc" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "adc" tile_num $adc_tile on] { :>
+<:     if {$tile_en} { :>
+# Workaround to exclude paths that are wrongly related to DRP clock
+set_false_path -from $<=: CompName :>_axi_aclk -through [get_pins -filter {REF_PIN_NAME =~ DATA_ADC*} -of [get_cells <=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Paths wrongly related to DRP clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME =~ DCLK} -of [get_cells <=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME =~ DATA_ADC*} -of [get_cells <=: CompName :>_rf_wrapper_i/rx<=:$adc_tile:>_u_adc]]]
+
+<:     } :>
+<:   } :>
+<: } :>
+<: foreach dac_tile [dict keys [dict get $tile_dict converter "dac" tile_num]] { :>
+<:   foreach tile_en [dict get $tile_dict converter "dac" tile_num $dac_tile on] { :>
+<:     if {$tile_en} { :>
+# Workaround to exclude paths that are wrongly related to DCLK
+set_false_path -from $<=: CompName :>_axi_aclk -through [get_pins -filter {REF_PIN_NAME =~ DATA_DAC*} -of [get_cells <=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac]]
+create_waiver <=:$opt:> -type CDC -id CDC-1 \
+  -tags "1033132" \
+  -description "Paths wrongly related to DRP clock" \
+  -from [list [get_pins -filter {REF_PIN_NAME =~ DCLK} -of [get_cells <=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac]]] \
+  -to   [list [get_pins -filter {REF_PIN_NAME =~ DATA_DAC*} -of [get_cells <=: CompName :>_rf_wrapper_i/tx<=:$dac_tile:>_u_dac]]]
+
+<:     } :>
+<:   } :>
+<: } :>
+<: if {$ipType == 0 || $ipType == 1} { :>
+# Multicycle paths from the state machine to the DRP address and
+# data inputs of the converters
+set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -filter {REF_PIN_NAME=~DI[*]} -of [get_cells -hier -filter {name =~ *rf_wrapper_i/*_u_*c}]] -setup 3
+set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -filter {REF_PIN_NAME=~DI[*]} -of [get_cells -hier -filter {name =~ *rf_wrapper_i/*_u_*c}]] -hold  2
+set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -hierarchical -regexp {.*rf_wrapper_i\/.*_u_.*c\/DADDR\[[0-9][0]*\]}] -setup 3
+set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -hierarchical -regexp {.*rf_wrapper_i\/.*_u_.*c\/DADDR\[[0-9][0]*\]}] -hold  2
+<: } elseif  {$ipType == 2 || $ipType == 3} { :>
+# To path not found in RFADC and RFDAC
+#set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -filter {REF_PIN_NAME=~DI[*]} -of [get_cells -hier -filter {name =~ *rf_wrapper_i/*_u_*c}]] -setup 3
+#set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -filter {REF_PIN_NAME=~DI[*]} -of [get_cells -hier -filter {name =~ *rf_wrapper_i/*_u_*c}]] -hold  2
+#set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -hierarchical -regexp {.*rf_wrapper_i\/.*_u_.*c\/DADDR\[[0-9][0]*\]}] -setup 3
+#set_multicycle_path -from [get_pins -filter {REF_PIN_NAME==C} -of [get_cells -hier -filter {name =~  *tile_config/ram/data_reg[*]}]] -to [get_pins -hierarchical -regexp {.*rf_wrapper_i\/.*_u_.*c\/DADDR\[[0-9][0]*\]}] -hold  2
+<: } :>
+
+<: for {set tile 1} {$tile<$adc_tiles} {incr tile} { :>
+<:   if {[dict get $adc_tile_data_for_tile_config adc $tile settings multi_sync]} { :>
+# Value TBD
+# set_data_check -from [get_pins -filter {REF_PIN_NAME =~ CONTROL_COMMON[15]} -of [get_cells <=: CompName :>_rf_wrapper_i/rx0_u_adc]] -to [get_pins -filter {REF_PIN_NAME =~ CONTROL_COMMON[15]} -of [get_cells <=: CompName :>_rf_wrapper_i/rx<=: $tile :>_u_adc]] 2.0
+<:   } :>
+<: } :>

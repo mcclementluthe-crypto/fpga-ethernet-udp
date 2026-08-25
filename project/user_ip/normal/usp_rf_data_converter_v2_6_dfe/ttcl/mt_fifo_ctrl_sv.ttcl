@@ -1,0 +1,89 @@
+<#: ttcl/variables.ttcl :>
+<: if {!($adc0_multiSync) && !($dac0_multiSync)} { :>
+<: ttcl_return :>
+<: } :>
+<: setFileName [ttcl_string_concat $CompName "_mt_fifo_ctrl"] :>
+<: setFileExtension ".sv" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : FIFO Control
+// Project : UltraScale+ RF Data Converter
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ns / 1ps
+
+//***********************************Entity Declaration************************
+// Uses the clock form the master tile, and can generate individual FIFO enables
+// for each tile based on a register write. Defaults to starting the tile with
+// the startup state-machine
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: CompName :>_mt_fifo_ctrl #(
+  parameter MTS_NUM_TILES = 4
+)
+(
+  input                       clk,
+  input                       reset_b,
+  input                       mts_fifo_en,
+  input                       mts_fifo_src,
+  input   [MTS_NUM_TILES-1:0] ip_startup_done,
+  output  [MTS_NUM_TILES-1:0] fifo_en
+);
+
+  // Reg/Wire
+  wire                        mts_fifo_en_sync;
+  wire                        mts_fifo_src_sync;
+  wire    [MTS_NUM_TILES-1:0] fifo_en_pre_reg;
+
+
+  ////////////////////////////////////////////////
+  // Functionality
+  ////////////////////////////////////////////////
+
+  // Sync the multi-tile FIFO enable to the master tile axi-stream domain
+  xpm_cdc_single #(
+    .DEST_SYNC_FF   (3), // integer; range: 2-10
+    .SIM_ASSERT_CHK (0), // integer; 0=disable simulation messages, 1=enable simulation messages
+    .SRC_INPUT_REG  (0)  // integer; 0=do not register input, 1=register input
+  ) Ixpm_cdc_fifo_en (
+    .src_clk  (1'b0             ),
+    .src_in   (mts_fifo_en      ),
+    .dest_clk (clk              ),
+    .dest_out (mts_fifo_en_sync )
+  );
+
+  // Sync the multi-tile FIFO src to the master tile axi-stream domain
+  xpm_cdc_single #(
+    .DEST_SYNC_FF   (3), // integer; range: 2-10
+    .SIM_ASSERT_CHK (0), // integer; 0=disable simulation messages, 1=enable simulation messages
+    .SRC_INPUT_REG  (0)  // integer; 0=do not register input, 1=register input
+  ) Ixpm_cdc_fifo_src (
+    .src_clk  (1'b0              ),
+    .src_in   (mts_fifo_src      ),
+    .dest_clk (clk               ),
+    .dest_out (mts_fifo_src_sync )
+  );  
+
+
+  // Note: synchronous timing from mts_fifo_en_sycnc is expected to the following flops.
+  // Other paths are async
+  assign fifo_en_pre_reg = (mts_fifo_src_sync) ? {MTS_NUM_TILES{mts_fifo_en_sync}} : ip_startup_done;
+
+  // Instantiate individual flops for each FIFO enable - with dont-touch set so they are not optimized away
+  generate
+    genvar i;
+    for(i = 0; i < MTS_NUM_TILES; i = i + 1) begin: u1
+      (* dont_touch ="true" *)
+      FDRE FF_reg (
+        .Q  (fifo_en[i]         ),
+        .C  (clk                ),
+        .CE (1'b1               ),
+        .D  (fifo_en_pre_reg[i] ),
+        .R  (~reset_b           )
+      );
+    end
+  endgenerate
+
+endmodule

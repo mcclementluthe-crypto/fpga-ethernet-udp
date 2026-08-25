@@ -1,0 +1,143 @@
+<#: ttcl/data/var_map.ttcl :>
+<#: ttcl/variables.ttcl :>
+<: setFileName "${CompName}_demo_tb_rfdac_drp_decode" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".v" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+`timescale 1ps / 1ps
+
+module <=: CompName :>_rfdac_drp_decode #(
+   parameter integer C_S_DRP_ADDR_WIDTH = 12 // Address of the DRP address Bus.
+) (
+   input                           drp_clk ,
+   input [C_S_DRP_ADDR_WIDTH-1:0]  drp_addr,
+   input [15:0]                    drp_di  ,
+   input                           drp_we  ,
+   input                           drp_en  ,
+   input [15:0]                    drp_do  ,
+   input                           drp_rdy ,
+   input                           enable  ,
+   input [7:0]                     marker
+);
+
+//-----------------------------------------------------------------------------
+// Variables
+//-----------------------------------------------------------------------------
+reg [C_S_DRP_ADDR_WIDTH-1:0]  drp_addr_locked = 0;  // 
+reg                   [15:0]  drp_di_locked = 0;    //
+reg                   [15:0]  drp_do_locked = 0;    //
+reg                           read_in_progress=0;   // 
+reg                           write_in_progress=0;  // 
+wire                 [8*37:0] addr_string;          // 
+time                          w_curr=0;             // 
+time                          w_last=0;             // 
+time                          r_curr=0;             // 
+time                          r_last=0;             // 
+wire                          write_access;         // 
+wire                          read_access;          // 
+
+//-----------------------------------------------------------------------------
+// Phase complete signals, for readability & debug
+//-----------------------------------------------------------------------------
+assign write_access = drp_we & drp_en;
+assign read_access  = (~drp_we) & drp_en;
+
+//-----------------------------------------------------------------------------
+// Data locks, simple for now
+//-----------------------------------------------------------------------------
+always @(posedge drp_clk) begin
+   if(write_access | read_access)
+      drp_addr_locked <= drp_addr;
+
+   if(write_access)
+      drp_di_locked   <= drp_di;
+
+   if(drp_rdy & read_access)
+      drp_do_locked   <= drp_do;
+
+   if (write_access)
+      write_in_progress <= 1'd1;
+   else 
+      if(drp_rdy | write_access | read_access) // Timeout protection
+         write_in_progress <= 1'd0;
+
+   if (read_access)
+      read_in_progress <= 1'd1;
+   else 
+      if(drp_rdy | write_access | read_access) // Timeout protection
+         read_in_progress <= 1'd0;
+
+end
+
+//-----------------------------------------------------------------------------
+// INFO:  at time   45.177us : DRP WRITE: Address=0725, Data=fe00 :: Slice=7, Register=HSCOM_HSCOM_PWR
+//-----------------------------------------------------------------------------
+always @(posedge drp_clk) begin
+   if(drp_rdy & write_in_progress & enable) begin
+      w_curr = $time;
+      $write ("T=%12d D=%12d (ps): ", w_curr, w_curr - w_last);
+      $write ("DRP %3d WRITE: AxiAddr=0x%08x, ", marker, drp_addr_locked);
+      $display ("Data=0x%08x %-37s", drp_di_locked, addr_string);
+      w_last = w_curr;
+   end
+end
+
+always @(posedge drp_clk) begin
+   if(drp_rdy & read_in_progress & enable) begin
+      r_curr = $time;
+      $write ("T=%-12d D=%12d (ps): ", r_curr, r_curr - r_last);
+      $write ("DRP %3d READ : Address=0x%08x, ", marker, drp_addr_locked );
+      $display ("Data=0x%08x %-37s", drp_do, addr_string);
+      r_last = r_curr;
+   end
+end
+
+//-----------------------------------------------------------------------------
+// Instantiate address to string conversion
+//-----------------------------------------------------------------------------
+<=: CompName :>_hsdac_axi_decode_address_to_string d2s ( .address_in(drp_addr_locked), .addr_string(addr_string));
+
+endmodule
+
+//-----------------------------------------------------------------------------
+// Address to string conversion
+//-----------------------------------------------------------------------------
+module <=: CompName :>_hsdac_axi_decode_address_to_string (
+
+   input   wire  [11:0]   address_in  ,
+   output  reg   [8*37:0] addr_string
+
+);
+
+always @ (*)
+case (address_in)
+     // Decode definitions for bank dac with prefix dac @ address 0x0
+     'h002 : addr_string = "DAC0_FABRIC_RATE_ADDR                ";  // 2
+     'h010 : addr_string = "DAC0_INTERP_CTRL_ADDR                ";  // 16
+     'h011 : addr_string = "DAC0_INTERP_DATA_ADDR                ";  // 17
+     'h020 : addr_string = "DAC0_MIXER_CONFIG0_ADDR              ";  // 32
+     'h021 : addr_string = "DAC0_MIXER_CONFIG1_ADDR              ";  // 33
+     'h022 : addr_string = "DAC0_MIXER_MODE_ADDR                 ";  // 34
+     'h102 : addr_string = "DAC1_FABRIC_RATE_ADDR                ";  // 258
+     'h110 : addr_string = "DAC1_INTERP_CTRL_ADDR                ";  // 272
+     'h111 : addr_string = "DAC1_INTERP_DATA_ADDR                ";  // 273
+     'h120 : addr_string = "DAC1_MIXER_CONFIG0_ADDR              ";  // 288
+     'h121 : addr_string = "DAC1_MIXER_CONFIG1_ADDR              ";  // 289
+     'h122 : addr_string = "DAC1_MIXER_MODE_ADDR                 ";  // 290
+     'h202 : addr_string = "DAC2_FABRIC_RATE_ADDR                ";  // 514
+     'h210 : addr_string = "DAC2_INTERP_CTRL_ADDR                ";  // 528
+     'h211 : addr_string = "DAC2_INTERP_DATA_ADDR                ";  // 529
+     'h220 : addr_string = "DAC2_MIXER_CONFIG0_ADDR              ";  // 544
+     'h221 : addr_string = "DAC2_MIXER_CONFIG1_ADDR              ";  // 545
+     'h222 : addr_string = "DAC2_MIXER_MODE_ADDR                 ";  // 546
+     'h302 : addr_string = "DAC3_FABRIC_RATE_ADDR                ";  // 770
+     'h310 : addr_string = "DAC3_INTERP_CTRL_ADDR                ";  // 784
+     'h311 : addr_string = "DAC3_INTERP_DATA_ADDR                ";  // 785
+     'h320 : addr_string = "DAC3_MIXER_CONFIG0_ADDR              ";  // 800
+     'h321 : addr_string = "DAC3_MIXER_CONFIG1_ADDR              ";  // 801
+     'h322 : addr_string = "DAC3_MIXER_MODE_ADDR                 ";  // 802
+     default : addr_string = "                                     ";  // default
+
+   endcase
+
+endmodule

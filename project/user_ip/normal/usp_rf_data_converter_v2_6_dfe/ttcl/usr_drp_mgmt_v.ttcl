@@ -1,0 +1,196 @@
+<#: ttcl/variables.ttcl :>
+<: if {!$adc_ncoRts && !$dac_ncoRts && !$adc_calRts} { :>
+<: ttcl_return :>
+<: } :>
+<: set EntityName [ttcl_string_concat $CompName "_usr_drp_mgmt"] :>
+<: setFileName $EntityName :>
+<: setFileExtension ".v" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : User DRP Management FSM
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ps/1ps
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: EntityName :> (
+  input           clk,
+  input           reset,
+<: if {$adc_calRts} { :>
+  // DRP signals fast_cal FSM
+  input           cal_drp_req,
+  output          cal_drp_gnt,
+  input   [15:0]  cal_drp_din,
+  input   [11:0]  cal_drp_daddr,
+  input           cal_drp_dwe,
+  input           cal_drp_den,
+  output          cal_drp_drdy,
+
+  input           cal_update_busy,
+<: } :>
+
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+  // DRP signals NCO FSM
+  input           nco_drp_req,
+  output          nco_drp_gnt,
+  input   [15:0]  nco_drp_din,
+  input   [11:0]  nco_drp_daddr,
+  input           nco_drp_dwe,
+  input           nco_drp_den,
+  output          nco_drp_drdy,
+
+  input           nco_update_busy,
+<: } :>
+
+  // DRP signals from user
+  input           user_drp_req,
+  output          user_drp_gnt,
+  input   [15:0]  user_drp_din,
+  input   [11:0]  user_drp_daddr,
+  input           user_drp_dwe,
+  input           user_drp_den,
+  output          user_drp_drdy,
+
+  // to/from arbiter
+  output         mgmt_drp_arb_req,
+  input          mgmt_drp_arb_gnt,
+  output  [11:0] mgmt_drp_daddr,
+  output         mgmt_drp_dwe,
+  output  [15:0] mgmt_drp_din,
+  output         mgmt_drp_den,
+  input          mgmt_drp_drdy
+);
+
+  reg   [1:0]  mgmt_fsm;
+  localparam idle        = 3'd0;
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+  localparam nco_cntrl   = 3'd1;
+<: } :>
+  localparam user_cntrl  = 3'd2;
+<: if {$adc_calRts} { :>
+  localparam cal_cntrl   = 3'd3;
+<: } :>
+
+  always @(posedge clk)
+  begin
+    if (reset == 1'b1) begin
+      mgmt_fsm         <= idle;
+    end
+    else begin
+      case (mgmt_fsm)
+        idle: begin
+          if (user_drp_req == 1'b1) begin
+            mgmt_fsm   <= user_cntrl;
+          end
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+		  else if (nco_drp_req == 1'b1) begin
+            mgmt_fsm   <= nco_cntrl;
+          end
+<: } :>
+<: if {$adc_calRts} { :>
+          else if (cal_drp_req == 1'b1) begin
+            mgmt_fsm   <= cal_cntrl;
+          end
+<: } :>
+          else begin
+            mgmt_fsm   <= idle;
+          end
+        end
+
+<: if {$adc_calRts} { :>
+        cal_cntrl: begin
+          if (cal_update_busy == 1'b1) begin
+            mgmt_fsm   <= cal_cntrl;
+          end
+          else begin
+            mgmt_fsm   <= idle;
+          end
+        end
+<: } :>
+
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+        nco_cntrl: begin
+          if (nco_update_busy == 1'b1) begin
+            mgmt_fsm   <= nco_cntrl;
+          end
+          else begin
+            mgmt_fsm   <= idle;
+          end
+        end
+<: } :>
+
+        user_cntrl: begin
+          if (mgmt_drp_arb_gnt == 1'b1) begin
+            mgmt_fsm   <= user_cntrl;
+          end
+          else begin
+            mgmt_fsm   <= idle;
+          end
+        end
+
+        default: begin
+          mgmt_fsm     <= idle;
+        end
+      endcase
+    end
+  end
+
+  assign mgmt_drp_arb_req = 
+<: if {$adc_calRts} { :>
+                            (mgmt_fsm == cal_cntrl)  ? cal_drp_req :
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+                            (mgmt_fsm == nco_cntrl)  ? nco_drp_req : 
+<: } :>
+							user_drp_req;
+  assign mgmt_drp_daddr   = 
+<: if {$adc_calRts} { :>
+	                        (mgmt_fsm == cal_cntrl)  ? cal_drp_daddr :
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+                            (mgmt_fsm == nco_cntrl)  ? nco_drp_daddr : 
+<: } :>
+							user_drp_daddr;
+  assign mgmt_drp_dwe     = 
+<: if {$adc_calRts} { :>
+	                        (mgmt_fsm == cal_cntrl)  ? cal_drp_dwe :
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+                            (mgmt_fsm == nco_cntrl)  ? nco_drp_dwe : 
+<: } :>
+							user_drp_dwe;
+  assign mgmt_drp_den     = 
+<: if {$adc_calRts} { :>
+	                        (mgmt_fsm == cal_cntrl)  ? cal_drp_den :
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+                            (mgmt_fsm == nco_cntrl)  ? nco_drp_den : 
+<: } :>
+							user_drp_den;
+  assign mgmt_drp_din     = 
+<: if {$adc_calRts} { :>
+	                        (mgmt_fsm == cal_cntrl)  ? cal_drp_din :
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+                            (mgmt_fsm == nco_cntrl)  ? nco_drp_din : 
+<: } :>
+							user_drp_din;
+<: if {$adc_calRts} { :>
+  assign cal_drp_drdy     = (mgmt_fsm == cal_cntrl)  ? mgmt_drp_drdy : 1'b0;
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+  assign nco_drp_drdy     = (mgmt_fsm == nco_cntrl)  ? mgmt_drp_drdy : 1'b0;
+<: } :>
+  assign user_drp_drdy    = (mgmt_fsm == user_cntrl) ? mgmt_drp_drdy : 1'b0;
+<: if {$adc_calRts} { :>
+  assign cal_drp_gnt      = (cal_drp_req == 1'b1 || mgmt_fsm == cal_cntrl)  ? mgmt_drp_arb_gnt : 1'b0;
+<: } :>
+<: if {$adc_ncoRts || $dac_ncoRts} { :>
+  assign nco_drp_gnt      = (nco_drp_req == 1'b1 || mgmt_fsm == nco_cntrl)  ? mgmt_drp_arb_gnt : 1'b0;
+<: } :>
+  assign user_drp_gnt     = (user_drp_req == 1'b1 || mgmt_fsm == user_cntrl) ? mgmt_drp_arb_gnt : 1'b0;
+
+endmodule

@@ -1,0 +1,477 @@
+<: source_ipfile "xgui/helper_procs.tcl" :>
+<: ############################################################################# :>
+<: ## pDict = PRINT DICT. Awesome, picked up this piece of code here :>
+<: ## http://wiki.tcl.tk/23526 :>
+<: ############################################################################# :>
+<: proc pdict { d {i 0} {p "  "} {s " -> "} } { :>
+<:   set retStr "" :>
+<:   set fRepExist [expr {0 < [llength\ :>
+<:               [info commands tcl::unsupported::representation]]}] :>
+<:   if { (![string is list $d] || [llength $d] == 1) :>
+<:     && [uplevel 1 [list info exists $d]] } { :>
+<:     set dictName $d :>
+<:     unset d :>
+<:     upvar 1 $dictName d :>
+<:     puts "dict $dictName" :>
+<:   } :>
+<:   if { ! [string is list $d] || [llength $d] % 2 != 0 } { :>
+<:     return -code error  "error: pdict - argument is not a dict" :>
+<:   } :>
+<:   set prefix [string repeat $p $i] :>
+<:   set max 0 :>
+<:   foreach key [dict keys $d] { :>
+<:     if { [string length $key] > $max } { :>
+<:       set max [string length $key] :>
+<:     } :>
+<:   } :>
+<:   dict for {key val} ${d} { :>
+<:     puts -nonewline "${prefix}[format "%-${max}s" $key]$s" :>
+<:     if {    $fRepExist && [string match "value is a dict*"\ :>
+<:           [tcl::unsupported::representation $val]] :>
+<:       || ! $fRepExist && [string is list $val] :>
+<:       && [llength $val] % 2 == 0 } { :>
+<:       puts "" :>
+<:       pdict $val [expr {$i+1}] $p $s :>
+<:     } else { :>
+<:       puts "'${val}'" :>
+<:     } :>
+<:   } :>
+<:   return :>
+<: } :>
+<:  :>
+<:  ;## DATA SINK CONVERTION PROCS :>
+<: proc conv_boolean { bool_val } { # covert true to 1, false to 0  :>
+<:    if {$bool_val == true} { :>
+<:       set bin_val 1 :>
+<:    } :>
+<:    if {$bool_val == false} { :>
+<:       set bin_val 0 :>
+<:    } :>
+<:   return $bin_val :>
+<: } :>
+<: proc conv_freq_ghz_float { freq_float_val } { # convert float number between 0.nnnn to 3.20000000, to an integer (32bit) :>
+<:    set freq_val [expr {int($freq_float_val * 1000000000)}] :>
+<:   return $freq_val :>
+<: } :>
+<: proc conv_freq_mhz_float { freq_float_val } { # convert float number between 0.nnnn to 3.20000000, to an integer (32bit) :>
+<:    set freq_val [expr {int($freq_float_val * 1000000)}] :>
+<:   return $freq_val :>
+<: } :>
+<: proc demap_mixer { key } { # convert index "key" of 0,1,2,3,4 to 0,1,2,4,8  (valid for decim and interp) :>
+<:    set decodeList {0 1 2 4 8} :>
+<:   return [lindex $decodeList $key] :>
+<: } :>
+<: ;##END OF DATA SINK CONVERTION PROCS :>
+<: ############################################################################### :>
+<: ## Namespace for the IP configuration dict and helper functions :>
+<: ############################################################################### :>
+<:;## Get & set functions for the dict. Placed here to minimise path length in  :>
+<:;## code. Note the v[gs]et are here to support the old style top level syntax :>
+<: namespace eval ::dotd {  :>
+<:   proc runcmd {command origionalDictPath} {  :>
+<:     #puts "$command"  :>
+<:     # Catch the command to prevent print to sceen. We need to return content  :>
+<:     # for reads.  :>
+<:     if { [catch {eval $command} errorVar ] } { puts "ERROR executing $command. \nCheck the requested path into the dictonary. Path Requested\n\"$origionalDictPath\"\nDOTD Dictonary Content\n[dict get $::dotd::d::d]"} :>
+<:     return $errorVar  :>
+<:   }  :>
+<:   proc dset {dictPath value} {  :>
+<:     if { [ regexp {\s} $dictPath ] } { :>
+<:        ;# give the option to use space as the seperator. :>
+<:        set command "dict set ::dotd::d::d [split $dictPath { }] $value" :>
+<:      } else { :>
+<:        set command "dict set ::dotd::d::d [split $dictPath '.'] $value" :>
+<:      } :>
+<:     runcmd $command $dictPath :>
+<:   }  :>
+<:   proc dget {dictPath} {  :>
+<:     if { [ regexp {\s} $dictPath ] } { :>
+<:      ;# give the option to use space as the seperator. :>
+<:        set command "dict get \$::dotd::d::d [split $dictPath { }]" :>
+<:      } else { :>
+<:        set command "dict get \$::dotd::d::d [split $dictPath '.']" :>
+<:      } :>
+<:     return [runcmd $command $dictPath] :>
+<:   }  :>
+<: }  :>
+<:;##:>
+<: ############################################################################### :>
+<: ## Namespace for the dictonary that will hold all the settings. :>
+<: ############################################################################### :>
+<: namespace eval ::dotd::d { :>
+<:;  ## Create a dictonary called "d" in the namespace ::dotd::d :>
+<:   set d {} :>
+<: } :>
+<:;##:>
+<: ############################################################################### :>
+<: ## Namespace for procedures to call at the top of the IP templates. :>
+<: ############################################################################### :>
+<:;##:>
+<: namespace eval ::xams::api { :>
+<::>
+<:   proc initIpSettings {dacTileLimit  dacSliceLimit adcTileLimit adcSliceLimit} { :>
+<:     ## Set the loop limts for the tiles and slices :>
+<:     ::dotd::dset cfg.NUM_DAC_TILES            $dacTileLimit :>
+<:     ::dotd::dset cfg.NUM_DAC_SLICE_PER_TILE   $dacSliceLimit :>
+<:     ::dotd::dset cfg.NUM_ADC_TILES            $adcTileLimit :>
+<:     ::dotd::dset cfg.NUM_ADC_SLICE_PER_TILE   $adcSliceLimit :>
+<:   } :>
+<::>
+<:   proc buildDictOfIpSettings {} { :>
+<:     ## Call the configurations for the per slice and tile settings for each ADC/DAC :>
+<:     ::xams::p::loop_over_slices ::xams::p::addAdcSliceSettings [::dotd::dget "cfg.NUM_ADC_TILES"] [::dotd::dget "cfg.NUM_ADC_SLICE_PER_TILE"] :>
+<:     ::xams::p::loop_over_tiles  ::xams::p::addAdcTileSettings  [::dotd::dget "cfg.NUM_ADC_TILES"] :>
+<:     ::xams::p::loop_over_slices ::xams::p::addDacSliceSettings [::dotd::dget "cfg.NUM_DAC_TILES"] [::dotd::dget "cfg.NUM_DAC_SLICE_PER_TILE"] :>
+<:     ::xams::p::loop_over_tiles  ::xams::p::addDacTileSettings  [::dotd::dget "cfg.NUM_DAC_TILES"] :>
+<:     ## Call to generate the global configuration :>
+<:     ::xams::p::setIpGenerics :>
+<:   } :>
+<::>
+<: } :>
+<::>
+<:;##:>
+<: ############################################################################### :>
+<: ## procedures called to build up a dict of the AMS settings :>
+<: ############################################################################### :>
+<: namespace eval ::xams::p { :>
+<:  :>
+<:;  ############################################################################# :>
+<:   # Import procs from the IP namespaces. These support get_property etc :>
+<:   namespace import ::xit::* :>
+<:   namespace import ::ipgen::ttcl::ejava_utils::* :>
+<:  :>
+<:;  ############################################################################# :>
+<:   ## Common helper procs :>
+<:   proc loop_over_slices {procToCall tileLimit sliceLimit} { :>
+<:     for {set tile 0} {$tile < $tileLimit} {incr tile} { :>
+<:       for {set slice 0} {$slice < $sliceLimit} {incr slice} { :>
+<:         $procToCall $tile $slice :>
+<:       } :>
+<:     } :>
+<:   } :>
+<:  :>
+<:   proc loop_over_tiles {procToCall tileLimit} { :>
+<:     for {set tile 0} {$tile < $tileLimit} {incr tile} { :>
+<:       $procToCall $tile :>
+<:     } :>
+<:   } :>
+<:  :>
+<:   proc dictTileSliceSet {tile slice lKeyPre lKeyPost lValue} { :>
+<:     # puts "$tile $slice $lKeyPre $lKeyPost $lValue" :>
+<:     ::dotd::dset "ams.$lKeyPre.t.$tile.s.$slice.$lKeyPost" $lValue  ;# New Dict method :>
+<:   } :>
+<:  :>
+<:   proc dictTileSet {tile lKeyPre lKeyPost lValue} { :>
+<:     # puts "$tile $slice $lKeyPre $lKeyPost $lValue" :>
+<:     ::dotd::dset "ams.$lKeyPre.t.$tile.c.$lKeyPost" $lValue  ;# New Dict method :>
+<:   } :>
+<:  :>
+<:;  ############################################################################# :>
+<:   ## ADC parameters :>
+<:   proc addAdcSliceSettings {tile slice} { :>
+<:     ## Set the per Slice ADC settings :>
+<:     dictTileSliceSet $tile $slice "adc" "en"             [get_property MODELPARAM_VALUE.C_ADC_Slice${tile}${slice}_Enable] :>
+<:     dictTileSliceSet $tile $slice "adc" "data"           [getIntValue  C_ADC_Data_type${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "decim"          [getIntValue  C_ADC_Decimation_Mode${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "Data_Width"     [getIntValue "C_ADC_Data_Width${tile}${slice}"] :>
+<:     dictTileSliceSet $tile $slice "adc" "mixer_type"     [getIntValue  C_ADC_Mixer_Type${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "mixer"          [getIntValue  C_ADC_Mixer_Mode${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "nco_freq"       [getIntValue  C_ADC_NCO_Freq${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "nco_phase"      [getIntValue  C_ADC_NCO_Phase${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "neg_quad"       [get_property MODELPARAM_VALUE.C_ADC_Neg_Quadrature${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "coarse_freq"    [getIntValue  C_ADC_Coarse_Mixer_Freq${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "nyquist_zone"   [getIntValue  C_ADC_Nyquist${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "cal_mode"       [getIntValue  C_ADC_CalOpt_Mode${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "adc" "band"           [get_property MODELPARAM_VALUE.C_ADC${tile}_Band] :>
+<:   } :>
+<:  :>
+<:;  ############################################################################# :>
+<:   proc addAdcTileSettings {tile} { :>
+<:     # Set the per TILE ADC values :>
+<:     dictTileSet $tile "adc" "on"               [getIntValue "C_ADC${tile}_Enable"] :>
+<:     dictTileSet $tile "adc" "pll"              [get_property MODELPARAM_VALUE.C_ADC${tile}_PLL_Enable] :>
+<:     dictTileSet $tile "adc" "samp"             [getIntValue "C_ADC${tile}_Sampling_Rate"] :>
+<:     dictTileSet $tile "adc" "refclk_freq"      [getIntValue "C_ADC${tile}_Refclk_Freq"] :>
+<:     dictTileSet $tile "adc" "refclk_period"    [format %.3f [expr (1000.0/[::dotd::dget "ams.adc.t.$tile.c.refclk_freq"])]] :>
+<:     dictTileSet $tile "adc" "outclk_freq"      [getIntValue "C_ADC${tile}_Outclk_Freq"] :>
+<:     dictTileSet $tile "adc" "outclk_period"    [format %.3f [expr (1000.0/[::dotd::dget "ams.adc.t.$tile.c.outclk_freq"])]] :>
+<:     dictTileSet $tile "adc" "axis_aclk_freq"   [getIntValue "C_ADC${tile}_Fabric_Freq"] :>
+<:     dictTileSet $tile "adc" "axis_aclk_period" [format %.3f [expr (1000/[::dotd::dget "ams.adc.t.$tile.c.axis_aclk_freq"])]] :>
+<:     dictTileSet $tile "adc" "fbdiv"            [getIntValue "C_ADC${tile}_FBDIV"] :>
+<:     dictTileSet $tile "adc" "fbdiv_offset"     [expr {[::dotd::dget "ams.adc.t.$tile.c.fbdiv"]-2}] :>
+<:     dictTileSet $tile "adc" "outdiv"           [getIntValue "C_ADC${tile}_Outdiv"] :>
+<:     dictTileSet $tile "adc" "outdiv_offset"    [expr {([::dotd::dget "ams.adc.t.$tile.c.outdiv"]/2.0)-2}] :>
+<:     dictTileSet $tile "adc" "indiv"            [getIntValue "C_ADC${tile}_Refclk_Div"] :>
+<:     if {[getIntValue "C_ADC${tile}_Slices"] == 1} { :>
+<:       dictTileSet $tile "adc" "slices"           2 :>
+<:     } else { :>
+<:       dictTileSet $tile "adc" "slices"           [getIntValue "C_ADC${tile}_Slices"] :>
+<:     } :>
+<:     dictTileSet $tile "adc" "clk_source"       [getIntValue "C_ADC${tile}_Clock_Source"] :>
+<:     dictTileSet $tile "adc" "clk_dist"         [getIntValue "C_ADC${tile}_Clock_Dist"] :>
+<:   } :>
+<:  :>
+<:;  ############################################################################# :>
+<:   ## DAC parameters :>
+<:   proc addDacSliceSettings {tile slice} { :>
+<:     ## Set the per Slice DAC settings :>
+<:     dictTileSliceSet $tile $slice "dac" "en"             [get_property MODELPARAM_VALUE.C_DAC_Slice${tile}${slice}_Enable] :>
+<:     dictTileSliceSet $tile $slice "dac" "invsinc"        [get_property MODELPARAM_VALUE.C_DAC_Invsinc_Ctrl${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "data"           [getIntValue "C_DAC_Data_Type${tile}${slice}"] :>
+<:     dictTileSliceSet $tile $slice "dac" "decim"          [getIntValue "C_DAC_Interpolation_Mode${tile}${slice}"] :>
+<:     dictTileSliceSet $tile $slice "dac" "mixer"          [getIntValue "C_DAC_Mixer_Mode${tile}${slice}"] :>
+<:     dictTileSliceSet $tile $slice "dac" "Data_Width"     [getIntValue "C_DAC_Data_Width${tile}${slice}"] :>
+<:     dictTileSliceSet $tile $slice "dac" "mixer_type"     [getIntValue  C_DAC_Mixer_Type${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "nco_freq"       [getIntValue  C_DAC_NCO_Freq${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "nco_phase"      [getIntValue  C_DAC_NCO_Phase${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "neg_quad"       [get_property MODELPARAM_VALUE.C_DAC_Neg_Quadrature${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "coarse_freq"    [getIntValue  C_DAC_Coarse_Mixer_Freq${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "nyquist_zone"   [getIntValue  C_DAC_Nyquist${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "datapath_mode"  [getIntValue  C_DAC_Mode${tile}${slice}] :>
+<:     dictTileSliceSet $tile $slice "dac" "band"           [get_property MODELPARAM_VALUE.C_DAC${tile}_Band] :>
+<:   } :>
+<:  :>
+<:   proc addDacTileSettings {tile} { :>
+<:     # Set the per TILE DAC values :>
+<:     dictTileSet $tile "dac" "on"               [getIntValue "C_DAC${tile}_Enable"] :>
+<:     dictTileSet $tile "dac" "pll"              [get_property MODELPARAM_VALUE.C_DAC${tile}_PLL_Enable] :>
+<:     dictTileSet $tile "dac" "samp"             [getIntValue "C_DAC${tile}_Sampling_Rate"] :>
+<:     dictTileSet $tile "dac" "refclk_freq"      [getIntValue "C_DAC${tile}_Refclk_Freq"] :>
+<:     dictTileSet $tile "dac" "refclk_period"    [format %.3f [expr (1000.0/[::dotd::dget "ams.dac.t.$tile.c.refclk_freq"])]] :>
+<:     dictTileSet $tile "dac" "outclk_freq"      [getIntValue "C_DAC${tile}_Outclk_Freq"] :>
+<:     dictTileSet $tile "dac" "outclk_period"    [format %.3f [expr (1000.0/[::dotd::dget "ams.dac.t.$tile.c.outclk_freq"])]] :>
+<:     dictTileSet $tile "dac" "axis_aclk_freq"   [getIntValue "C_DAC${tile}_Fabric_Freq"] :>
+<:     dictTileSet $tile "dac" "axis_aclk_period" [format %.3f [expr (1000/[::dotd::dget "ams.dac.t.$tile.c.axis_aclk_freq"])]] :>
+<:     dictTileSet $tile "dac" "fbdiv"            [getIntValue "C_DAC${tile}_FBDIV"] :>
+<:     dictTileSet $tile "dac" "fbdiv_offset"     [expr {[::dotd::dget "ams.dac.t.$tile.c.fbdiv"]-2}] :>
+<:     dictTileSet $tile "dac" "outdiv"           [getIntValue "C_DAC${tile}_Outdiv"] :>
+<:     dictTileSet $tile "dac" "outdiv_offset"    [expr {([::dotd::dget "ams.dac.t.$tile.c.outdiv"]/2.0)-2}] :>
+<:     dictTileSet $tile "dac" "indiv"            [getIntValue "C_DAC${tile}_Refclk_Div"] :>
+<:     dictTileSet $tile "dac" "slices"           [getIntValue "C_DAC${tile}_Slices"] :>
+<:     dictTileSet $tile "dac" "clk_source"       [getIntValue "C_DAC${tile}_Clock_Source"] :>
+<:     dictTileSet $tile "dac" "clk_dist"         [getIntValue "C_DAC${tile}_Clock_Dist"] :>
+<:     dictTileSet $tile "dac" "vop_code"         [get_property MODELPARAM_VALUE.C_DAC${tile}_VOP] :>
+<:   } :>
+<::>
+<:;  ############################################################################# :>
+<: proc get_fmsh_device {} { :>
+<:   set device [get_project_property Device] :>
+<:   if {[regexp -nocase -- {ku11p.*} [getProjectDevice]] || [regexp -nocase -- {vu3p.*} [getProjectDevice]] || [regexp -nocase -- {zu28dr.*} [getProjectDevice]]} { :>
+<:     if {[info commands get_project_property_fmsh] ne ""} { :>
+<:       set device [get_project_property_fmsh Device] :>
+<:     } :>
+<:   } :>
+<:   return $device :>
+<: } :>
+<:;  ############################################################################# :>
+<:   proc setIpGenerics { } { :>
+<::>
+<:     ::dotd::dset "ams.cfg.c_xdevice"     [get_fmsh_device] :>
+<:     ::dotd::dset "ams.cfg.c_xspeed"      [getProjectSpeedGrade] :>
+<:     ::dotd::dset "ams.cfg.c_family"      [getFamily] :>
+<:     ::dotd::dset "ams.cfg.CompName"      [getComponentNameString] :>
+<:     ::dotd::dset "ams.cfg.version"       [get_property VERSION [current_ipcomp]] :>
+<:     ::dotd::dset "ams.cfg.revision"      [get_property CORE_REVISION [current_ipcomp]] :>
+<:     ::dotd::dset "ams.cfg.is4g"          [getIntValue "C_High_Speed_ADC"] :>
+<:     ::dotd::dset "ams.cfg.axiclk_freq"   [getIntValue "C_Axiclk_Freq"] :>
+<:     ::dotd::dset "ams.cfg.axiclk_period" [format %.3f [expr (1000.0/[::dotd::dget "ams.cfg.axiclk_freq"])]] :>
+<:     ::dotd::dset "ams.cfg.vop_mode"      [getIntValue "C_DAC_VOP_Mode"] :>
+<::>
+<:     regexp {^(\d+)\.(\d+)$} [::dotd::dget "ams.cfg.version"] -> major minor :>
+<:     ::dotd::dset "ams.cfg.major" $major :>
+<:     ::dotd::dset "ams.cfg.minor" $minor :>
+<:   } :>
+<:  :>
+<: } :>
+<: ############################################################################### :>
+<:;# The busisness end. In the code above all the procs required to setup the  :>
+<:;# dictonary to hold theextracted settings were setup. :>
+<:;# Now we need to call them and create our settings dictonary. :>
+<: ############################################################################### :>
+<:;#:>
+<:;# Create constants :>
+<:;#:>
+<:;  ############################################################################# :>
+<: proc get_fmsh_device {} { :>
+<:   set device [get_project_property Device] :>
+<:   if {[regexp -nocase -- {ku11p.*} [getProjectDevice]] || [regexp -nocase -- {vu3p.*} [getProjectDevice]] || [regexp -nocase -- {zu28dr.*} [getProjectDevice]]} { :>
+<:     if {[info commands get_project_property_fmsh] ne ""} { :>
+<:       set device [get_project_property_fmsh Device] :>
+<:     } :>
+<:   } :>
+<:   return $device :>
+<: } :>
+<:;  ############################################################################# :>
+<: if { [regexp -nocase -- {xcvu3p_jfm9rfvu4p.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        2 4 4 4 :>
+<: } elseif { [regexp -nocase -- {xcvu[39]+p.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        2 4 3 4 :>
+<: } elseif { [regexp -nocase -- {xcvu2p_jfm9rf2p.*} [get_fmsh_device]] || [regexp -nocase -- {ku11p.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        1 4 2 4 :>
+<: } elseif { [regexp -nocase -- {xcvu2p_jfm9rf1p.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        1 4 2 4 :>
+<: } elseif { [regexp -nocase -- {xczu67dr_jfmzq68dr.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        2 4 4 4 :>
+<: } elseif { [regexp -nocase -- {xczu67dr_jfmzq52dr.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        1 4 2 4 :>
+<: } elseif { [regexp -nocase -- {z.+29dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+39dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+38dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+49dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+59dr.*} [get_fmsh_device]]} {:>
+<:    ::xams::api::initIpSettings        4 4 4 4 :>
+<: } elseif { [regexp {xczu31dr} [get_fmsh_device]] || [regexp {xczu45dr} [get_fmsh_device]] } { :>
+<:    ::xams::api::initIpSettings        2 4 2 4 :>
+<: } elseif { [regexp {xczu33dr} [get_fmsh_device]] || [regexp {xczu35dr} [get_fmsh_device]] || [regexp {xczu37dr} [get_fmsh_device]] } { :>
+<:    ::xams::api::initIpSettings        4 4 4 4 :>
+<: } elseif { [regexp -nocase -- {z.+47dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+48dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+46dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+58dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+43dr.*} [get_fmsh_device]] } { :>
+<:    ::xams::api::initIpSettings        4 4 4 4 :>
+<: } elseif { [regexp -nocase -- {z.+67dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+42dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+57dr.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        2 4 3 4 :>
+<: } elseif { [regexp -nocase -- {z.+65dr.*} [get_fmsh_device]] || [regexp -nocase -- {z.+55dr.*} [get_fmsh_device]]} { :>
+<:    ::xams::api::initIpSettings        2 4 3 4 :>
+<: } else { :>
+<:    ::xams::api::initIpSettings        2 4 4 4 :>
+<: } :>
+<:;#:>
+<:;# Create the main dictonary :>
+<:;#:>
+<: ::xams::api::buildDictOfIpSettings :>
+<:;#:>
+<:;# Debug options :>
+<:;#:>
+<: set ::debugDotdCode 0 :>
+<:;#:>
+<: if { $::debugDotdCode } { :>
+<:;   # Print the dict if debug enabled :>
+<:    puts [ pdict ::dotd::d::d ] :>
+<: } :>
+<:;#:>
+<:;#:>
+<: ############################################################################### :>
+<: ############################################################################### :>
+<: ############################################################################### :>
+<: ## MOVE THESE TO A SEPERATE FILE WHEN STABLE AND REVIEWED :>
+<: ############################################################################### :>
+<: ############################################################################### :>
+<: ############################################################################### :>
+<:;#:>
+<:;#:>
+<: ############################################################################### :>
+<: ## Namespace extension procs. :>
+<: ## Consider these not core to the use of the data set, but procs that easy :>
+<: ## you use of it. The lower you place these the closer you get to write once :>
+<: ## use lots. :>
+<: ## Here are some examples. Note this extension could also take place in a :>
+<: ## seperate file. You are permitted to call  namespace eval ::dotd :>
+<: ## and it will augment the namsspace, not overwrite. :>
+<: ############################################################################### :>
+<: namespace eval ::dotd { :>
+<:   proc deleteDotDDict {} { :>
+<:     set ::dotd::d::d {} :>
+<:   } :>
+<:   proc dgetAsInt {dictPath} { :>
+<:     set value [dget $dictPath] :>
+<:     if { [string tolower $value] == "true" } { :>
+<:        return 1 :>
+<:     } :>
+<:     if { [string tolower $value] == "false" } { :>
+<:        return 0 :>
+<:     } :>
+<:     if { [ regexp {[0-9]+\.} $value ] } { :>
+<:     	  puts "WARNING: you are returning a FLOAT where an INT is expected : $value" :>
+<:     } :>
+<:     if { [ regexp {[a-zA-Z_]} $value ] } { :>
+<:        puts "WARNING: you are returning a STRING where an INT is expected : $value" :>
+<:     } :>
+<:     return $value :>
+<:   } :>
+<:   ############################################################################ :>
+<:   ## Hex return values :>
+<:   ############################################################################ :>
+<:   proc returnIntAsHex {nibbles value} { :>
+<:      return [format "%0*x" $nibbles $value] :>
+<:   } :>
+<:   proc dgetAsInt_retHex32 {dictPath} { :>
+<:      set intValue  [dgetAsInt $dictPath] :>
+<:      return [returnIntAsHex 8 $intValue] :>
+<:   } :>
+<:   proc dgetAsInt_retHex16 {dictPath} { :>
+<:      set intValue  [dgetAsInt $dictPath] :>
+<:      return [returnIntAsHex 4 $intValue] :>
+<:   } :>
+<:   proc dgetAsInt_retHex8 {dictPath} { :>
+<:      set intValue  [dgetAsInt $dictPath] :>
+<:      return [returnIntAsHex 2 $intValue] :>
+<:   } :>
+<:   ############################################################################ :>
+<:   ## Binary string return values :>
+<:   ############################################################################ :>
+<:   proc hex2bin {val binaryWidth} { :>
+<:      set i      0 :>
+<:      set retVal "" :>
+<:      while { $i < $binaryWidth } { :>
+<:         set retVal "[expr ($val & 0x1)]$retVal" :>
+<:         set val [expr $val >> 1] :>
+<:         incr i :>
+<:      } :>
+<:      return $retVal :>
+<:   } :>
+<:   proc dgetAsInt_retBinStr {dictPath preLeftShift binaryWidth} { :>
+<:      set intValue  [expr [dgetAsInt $dictPath] << $preLeftShift] :>
+<:      return [hex2bin $intValue $binaryWidth] :>
+<:   } :>
+<:   ############################################################################ :>
+<:   ## This is not a proc you would want to use on the IP flow, however for :>
+<:   ## debug, use to save the main dict to a file from TTCL land. :>
+<:   ## Not you can simple read and work on your procs development in TCL :>
+<:   ## Always get out of TTCL if you can to accelerate your TCL proc development :>
+<:   ############################################################################ :>
+<:   proc writeDdictToFile {filename} { :>
+<:      set fileId [open $filename "w"] :>
+<:      dumpdict ::dotd::d::d returnStringRef "dict set ::dotd::d::d" "" :>
+<:      puts -nonewline $fileId $returnStringRef :>
+<:      close $fileId :>
+<:   } :>
+<:   proc readFileCreateDdict {fileNameIn} { :>
+<:      if { [ file exists  $fileNameIn ] } { :>
+<:         # puts "Slurping $fileNameIn " :>
+<:         set fp [open $fileNameIn r]        ;# :>
+<:         set file_data [read $fp]           ;# Slurp file content :>
+<:         close $fp                          ;# :>
+<:         set data [split $file_data "\n"]   ;# Split on line endings :>
+<:         foreach line $data {               ;# iterate over each line :>
+<:           eval $line                       ;# eval each line which will be of the form :>
+<:         }                                  ;# dict set ::dotd::d::d ams dac t 1 s 2 neg_quad {1} :>
+<:      }                                     ;# Option to add checking before the eval :>
+<:   } :>
+<: :>
+<:  ############################################################################# :>
+<:  ## We know the structure of our data is a dict of dicts. Therefore if we :>
+<:  ## keep searching for keys, where there are no more keys we have hit the end :>
+<:  ## of the branch and a value instead of a key. :>
+<:  ## If we have keys we call the dumpdict proc to follow these keys. :>
+<:  ## @param dRef      : Dict reference :>
+<:  ## @param retValRef : String of dict set calls that we build up, to be :>
+<:  ##                    written to file :>
+<:  ## @param p         : string that hold dict set name chain :>
+<:  ## :>
+<:  ## :>
+<:  ############################################################################# :>
+<:  proc dumpdict { dRef retValRef {p "dict set ::dotd::d::d"} {pf ""} {signals 0} } { :>
+<:    upvar 1 $dRef d :>
+<:    upvar 1 $retValRef retVal :>
+<:    set lKeys [dict keys $d] :>
+<:    if { [llength $lKeys] == 0 } { :>
+<:      # catch for "" values :>
+<:      append retVal "$p \"\"$pf\n" :>
+<:    } else { :>
+<:      foreach keyName [dict keys $d] { :>
+<:        # signals is a nested dict, properties is not :>
+<:        if { [catch {dict keys [dict get $d $keyName]} ] } { :>
+<:          append retVal "$p $keyName {[dict get $d $keyName]}$pf\n" :>
+<:        } else { :>
+<:          set lDict [dict get $d $keyName] :>
+<:          dumpdict lDict retVal "$p $keyName" $pf [string equal $keyName "signals"] :>
+<:        } :>
+<:      } :>
+<:    } :>
+<:  } :>
+<: :>
+<: } :>

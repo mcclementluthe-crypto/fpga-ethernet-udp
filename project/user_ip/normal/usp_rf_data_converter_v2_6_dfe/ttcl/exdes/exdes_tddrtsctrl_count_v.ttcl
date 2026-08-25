@@ -1,0 +1,65 @@
+<#: ttcl/data/var_map.ttcl :>
+<!: tcl/ams_clock_cal.tcl :>
+<#: ttcl/variables.ttcl :>
+<: if {($production_simulation == 0 && $active_adcs == 0 && $active_dacs == 0) || $use_bram == 0 || $release_rf_analyzer == 0} { :>
+<: ttcl_return :>
+<: } :>
+<: if {$adc_num_tdd_inputs == 0 && $dac_num_tdd_inputs == 0} { :>
+<: ttcl_return :>
+<: } :>
+<: setFileName "${CompName}_exdes_tddrtsctrl_count" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".v" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+//----------------------------------------------------------------------------
+// Title : RF Analyzer TDD control counter
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+
+`timescale 1ps/1ps
+
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: CompName :>_exdes_tddrtsctrl_count #(
+    parameter C_COUNT_WIDTH      = 19)
+(
+    input  wire                     s_axi_aclk,
+    input  wire                     sync_clk,
+    input  wire [C_COUNT_WIDTH-1:0] delay,
+    input  wire                     trigger,
+    output reg                      enable
+);
+
+   reg  enable_sig;
+   (* ASYNC_REG = "true" *) reg enable_meta;
+   (* ASYNC_REG = "true" *) reg enable_sync;
+   reg  [C_COUNT_WIDTH-1:0] count = 'd0;
+    
+   // Count to delay value when trigger asserted
+   // Assert enable when count value reached
+   // Reset when trigger de-asserted
+   always @(posedge s_axi_aclk) begin
+     if (trigger == 1'b1) begin
+        count <= 'd0;
+        enable_sig <= 1'b0;
+     end
+     else begin
+        if (count == delay) begin
+           count  <= count;
+           enable_sig <= 1'b1;
+        end
+        else begin
+           count <= count + 1;
+           enable_sig <= 1'b0;
+        end
+     end
+   end
+   
+   // Synchronise to appropriate clock domain
+   always @(posedge sync_clk) begin
+     enable_meta <= enable_sig;
+     enable_sync <= enable_meta;
+     enable      <= enable_sync;
+   end   
+   
+endmodule

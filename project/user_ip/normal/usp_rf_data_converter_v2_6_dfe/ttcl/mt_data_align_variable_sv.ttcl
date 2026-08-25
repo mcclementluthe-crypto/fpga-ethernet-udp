@@ -1,0 +1,187 @@
+<#: ttcl/variables.ttcl :>
+<: if {!($adc0_multiSync) && !($dac0_multiSync)} { :>
+<: ttcl_return :>
+<: } :>
+<: if {!($adc_mts_variable_fabric_width) && !($dac_mts_variable_fabric_width)} { :>
+<: ttcl_return :>
+<: } :>
+<: setFileName [ttcl_string_concat $CompName "_mt_data_align_variable"] :>
+<: setFileExtension ".sv" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : Data Aligner
+// Project : UltraScale+ RF Data Converter
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ns / 1ps
+
+//***********************************Entity Declaration************************
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: CompName :>_mt_data_align_variable 
+(      
+  clk,          // Clock 
+  rst_n,        // Reset
+  fabric_words, // Number of samples per cycle
+
+  cfg_dly_data, // Programmable delay: 0-31 T1 delays
+
+  bypass,       // Bypass data aligner altogether when set
+                                    
+  data_in,      // Unaligned input data
+  data_aligned  // Aligned output data
+);
+
+
+  // Parameters
+  parameter BITS_PER_WORD = 16; // Number of bits per word/sample (Not used - set to 16)
+  parameter MAX_WORDS     = 3;  // Maximum number of words on the fabric interface
+  parameter MAX_T1_DLY    = 20; // Maximum supported number of T1 delays
+  parameter ADC           = 0;
+ 
+  // Derived parameters
+  localparam CFG_DLY_BITS  = $clog2(MAX_T1_DLY);  // Number of bits required to encode max number of T1 delays
+                       
+  // I/Os
+  input                                      clk;
+  input                                      rst_n;
+  input  [4:0]                               fabric_words;                                         
+  input  [CFG_DLY_BITS-1:0]                  cfg_dly_data;
+
+  input                                      bypass;
+
+  input  [(MAX_WORDS*16)-1:0]                data_in;
+  output reg [(MAX_WORDS*16)-1:0]            data_aligned;
+
+  // Regs and wires  
+  wire [(MAX_WORDS*16)-1:0]                  data_aligned_2;
+  wire [(MAX_WORDS*16)-1:0]                  data_aligned_i;
+  reg  [(MAX_WORDS*16)-1:0]                  data_in_r;
+  wire [4:0]                                 srl_addr [MAX_WORDS-1:0];
+  wire [$clog2(MAX_WORDS):0]                 incr;
+  wire [CFG_DLY_BITS-$clog2(MAX_WORDS):0]    delay;
+  wire                                       bypass_sync;
+
+  
+  // Bypass synchronizer
+  xpm_cdc_single #(
+  .DEST_SYNC_FF  (5), 
+  .SRC_INPUT_REG (0)  
+                      
+  ) sync_bypass  (
+  .dest_clk (clk),
+  .src_clk  (1'd0),
+  .src_in   (bypass),
+  .dest_out (bypass_sync)
+  );
+
+  genvar i;
+  genvar j;
+  generate
+    for (i = 0; i < MAX_WORDS; i=i+1)
+    begin : word_loop
+      if (ADC == 1) begin : adc_gen
+        for (j = 0; j < 16; j=j+1)
+        begin : adc_bit_loop
+          // The input data is input to a SRL32 to delay it
+          // by a certain number of clock cycles (the number of words delay from 
+          // the configuration block divided by the number of words in a
+          // clock cycle)
+          SRLC32E srl_delay_gen_1 (
+            .Q   (data_aligned_i[(i*16)+j]),
+            .Q31 (),
+            .A   (srl_addr[i]),
+            .CE  (1'b1),
+            .CLK (clk),
+            .D   (data_in[(i*16)+j]));
+        end
+        
+        // The delay may not be an integer number of clock cycles. Deal with
+        // this by increasing the delay on the upper bits depending on
+        // the remainder of delay / number of words.
+        assign srl_addr[i] = (i >= incr) ? delay+1 : delay;
+         
+        // Twist the output bus so that the data is correctly aligned.
+        // If the delay is not an integer number of clock cycles then the
+        // data is re-aligned.
+        assign data_aligned_2[(i*16) +: 16] = data_aligned_i[(((i + incr)%fabric_words)*16) +: 16];
+        
+        // Each bit is registered at the output.
+        always_ff@(posedge clk or negedge rst_n) begin
+          if(!rst_n) begin // in rst
+            data_aligned[(i*16)+15:(i*16)] <= 'd0;
+          end
+          else
+          begin
+            if (bypass_sync == 1'b1) begin
+              data_aligned[(i*16)+15:(i*16)] <= data_in[(i*16)+15:(i*16)];
+            end
+            else begin
+              data_aligned[(i*16)+15:(i*16)] <= data_aligned_2[(i*16)+15:(i*16)];
+            end
+          end
+        end
+      end
+      else begin : dac_gen
+        // Each bit is initially registered.
+        always_ff@(posedge clk or negedge rst_n) begin
+          if(!rst_n) begin // in rst
+            data_in_r[(i*16)+15:(i*16)] <= 'd0;
+          end
+          else
+          begin
+            data_in_r[(i*16)+15:(i*16)] <= data_in[(i*16)+15:(i*16)];
+          end
+        end
+      
+        for (j = 0; j < 16; j=j+1)
+        begin : dac_bit_loop
+          // The input data is input to a SRL32 to delay it
+          // by a certain number of clock cycles (the number of words delay from 
+          // the configuration block divided by the number of words in a
+          // clock cycle)
+          SRLC32E srl_delay_gen_1 (
+            .Q   (data_aligned_i[(i*16)+j]),
+            .Q31 (),
+            .A   (srl_addr[i]),
+            .CE  (1'b1),
+            .CLK (clk),
+            .D   (data_in_r[(i*16)+j]));
+        end
+        
+        // The delay may not be an integer number of clock cycles. Deal with
+        // this by increasing the delay on the upper bits depending on
+        // the remainder of delay / number of words.
+        assign srl_addr[i] = (i >= incr) ? delay+1 : delay;
+         
+        // Twist the output bus so that the data is correctly aligned.
+        // If the delay is not an integer number of clock cycles then the
+        // data is re-aligned.
+        assign data_aligned_2[(i*16) +: 16] = data_aligned_i[(((i + incr)%fabric_words)*16) +: 16];
+        
+        // Each bit is registered at the output.
+        always_ff@(posedge clk or negedge rst_n) begin
+          if(!rst_n) begin // in rst
+            data_aligned[(i*16)+15:(i*16)] <= 'd0;
+          end
+          else
+          begin
+            if (bypass_sync == 1'b1) begin
+              data_aligned[(i*16)+15:(i*16)] <= data_in[(i*16)+15:(i*16)];
+            end
+            else begin
+              data_aligned[(i*16)+15:(i*16)] <= data_aligned_2[(i*16)+15:(i*16)];
+            end
+          end
+        end
+      end      
+    end
+  endgenerate
+  
+  // Calculate the delay and alignment shift.
+  assign incr  = fabric_words - (cfg_dly_data % fabric_words);
+  assign delay = cfg_dly_data/fabric_words;
+  
+endmodule

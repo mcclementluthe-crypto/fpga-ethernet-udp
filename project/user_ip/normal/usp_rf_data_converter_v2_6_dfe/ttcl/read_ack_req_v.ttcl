@@ -1,0 +1,65 @@
+<#: ttcl/variables.ttcl :>
+<: set CompName [getComponentNameString] :>
+<: setFileName [ttcl_string_concat $CompName "_irq_req_ack"] :>
+<: setOutputDirectory  "synth" :>
+<: setFileExtension ".v" :>
+//----------------------------------------------------------------------------
+// Title : IRQ Read/ACK Module
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+// File : <=: $CompName :>"_irq_req_ack.v
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ns / 1ps
+
+module <=: CompName :>_irq_req_ack 
+(
+  input              clk,
+  input              reset,
+  input              axi_read_req,
+  output             read_ack
+);
+  
+  wire    read_irq;
+  reg     axi_read_req_r;
+  reg     axi_read_req_tog;
+  reg     read_ack_tog;
+  reg     read_ack_tog_r;  
+  
+  // Register read request
+  always @(posedge clk)
+    if (reset)
+      axi_read_req_r <= 1'b0;
+    else  
+      axi_read_req_r <= axi_read_req;
+
+  // Flip toggle on rising edge of read request
+  always @(posedge clk)
+    if (reset)
+      axi_read_req_tog <= 1'b0;
+    else if (axi_read_req & ~axi_read_req_r) 
+      axi_read_req_tog <= ~axi_read_req_tog;
+
+  // Indicate read request (clear) to status registers on rising or falling edge of toggle
+  assign read_irq = (axi_read_req_tog != read_ack_tog) ? 1'b1 : 1'b0;
+
+  // Ack immediately
+  always @(posedge clk)
+    if (reset)
+      read_ack_tog <= 1'b0;
+    else  
+      read_ack_tog <= axi_read_req_tog;
+
+  // Register ack
+  always @(posedge clk)
+    if (reset)
+      read_ack_tog_r <= 1'b0;
+    else  
+      read_ack_tog_r <= read_ack_tog;
+
+  // Detect rising and falling edge
+  assign read_ack = (read_ack_tog_r != read_ack_tog);  
+  
+endmodule

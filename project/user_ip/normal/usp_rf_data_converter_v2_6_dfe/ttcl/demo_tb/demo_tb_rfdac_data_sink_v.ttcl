@@ -1,0 +1,587 @@
+<#: ttcl/data/var_map.ttcl :>
+<#: ttcl/variables.ttcl :>
+<!: tcl/ams_clock_cal.tcl :>
+<: setFileName "${CompName}_demo_tb_rfdac_data_sink" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".sv" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+<: set firstAxisClock "" :>
+<: set AXI_MAX_TILE_SUPPORT 4 :>
+`timescale 1ps / 1ps
+<: if { ((($production_simulation & $CST_MASK_BIT_1) == $CST_MASK_BIT_1) || ($tb_dac_fft == "true")) } { :>
+
+import demo_tb_rfdac_utils_pkg::*;
+<: } :>
+
+<: set enabledDataPortList [return_enabled_dacData_list] :>
+module <=:[getFileName]:> #(
+  parameter  p_connections       = 16,
+  parameter  p_connection_width  = 16,
+  parameter  p_useable_width     = 14,
+  parameter  p_data_inc_val_init = 1,
+  parameter  p_data_type_width   = 3
+) (
+
+   // AXI-Lite Interface
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi AWADDR"  *) input  wire [17:0] s_axi_awaddr   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi AWVALID" *) input  wire        s_axi_awvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi AWREADY" *) output wire        s_axi_awready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WDATA"   *) input  wire [31:0] s_axi_wdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WVALID"  *) input  wire        s_axi_wvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi WREADY"  *) output wire        s_axi_wready   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi BRESP"   *) output wire  [1:0] s_axi_bresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi BVALID"  *) output wire        s_axi_bvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi BREADY"  *) input  wire        s_axi_bready   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi ARADDR"  *) input  wire [17:0] s_axi_araddr   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi ARVALID" *) input  wire        s_axi_arvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi ARREADY" *) output wire        s_axi_arready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RDATA"   *) output wire [31:0] s_axi_rdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RRESP"   *) output wire  [1:0] s_axi_rresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RVALID"  *) output wire        s_axi_rvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_dec_axi RREADY"  *) input  wire        s_axi_rready   ,  // 
+
+<:  for {set t 0} {$t < [::dotd::dget cfg.NUM_DAC_TILES]} {incr t} { :>
+<:     for {set s 0} {$s < [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]} {incr s} { :>
+<:        if {[::dotd::dget ams.dac.t.$t.s.$s.en]} { :>
+   input [63:0]       vin_<=:${t}${s}:>_p,
+   input [63:0]       vin_<=:${t}${s}:>_n,
+<:        } :>
+<:    } :>
+<: } :>
+
+<: foreach enDac [return_enabled_dac_tile_list] { :>
+   input              sample_rate<=:${enDac}:>_clk,
+   input              fabric_rate<=:${enDac}:>_clk,
+<: } :>
+
+   // Error/Complete indication
+   output reg         done_flag=0  ,
+   output wire        error_flag   ,
+   output wire [15:0] clock_enable_reg,
+
+   // AXI-Lite Clock/Reset
+   input  wire        s_axi_aclk  ,    
+   input  wire        s_axi_aresetn
+  
+  );
+
+// ----------------------------------------------------------------------------
+// Wire declarations
+// ----------------------------------------------------------------------------
+wire                          global_enable;
+<: set doneWidth [expr $AXI_MAX_TILE_SUPPORT * [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]]  :>
+wire [<=:[expr $doneWidth -1]:>:0] done_axi_reg;
+wire [<=:[expr $doneWidth -1]:>:0] error_axi_reg;
+<:  for {set t 0} {$t < [::dotd::dget cfg.NUM_DAC_TILES]} {incr t} { :>
+<:    for {set s 0} {$s < [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]} {incr s} { :>
+<:       if {[::dotd::dget ams.dac.t.$t.s.$s.en]} { :>
+wire                          m<=:${t}${s}:>_enable        ; //
+wire    [p_useable_width-1:0] m<=:${t}${s}:>_inc           ; //
+wire  [p_data_type_width-1:0] m<=:${t}${s}:>_type          ; //
+wire                   [31:0] m<=:${t}${s}:>_scaling_factor; //
+wire                   [31:0] m<=:${t}${s}:>_offset        ; //
+wire                   [15:0] m<=:${t}${s}:>_phase_high    ; //
+wire                   [15:0] m<=:${t}${s}:>_phase_low     ; //
+wire                   [15:0] m<=:${t}${s}:>_change_count  ; //
+wire                    [7:0] m<=:${t}${s}:>_ds_ctrl          ;
+wire                   [31:0] m<=:${t}${s}:>_ds_fft_exec_cnt  ;
+wire                   [31:0] m<=:${t}${s}:>_ds_fft_max_level ;
+wire                    [7:0] m<=:${t}${s}:>_ds_status        ;
+
+<:       } :>
+<:    } :>
+<: } :>
+wire [<=:[expr ([::dotd::dget cfg.NUM_DAC_TILES] * [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE] )-1] :>:0] error_bus;
+wire [<=:[expr ([::dotd::dget cfg.NUM_DAC_TILES])-1] :>:0] done_bus;
+reg  [1:0]                   done_delay = 2'd3;
+
+// ----------------------------------------------------------------------------
+// Sticky rising edge detection on done signal. & error/done assignment
+// Unused checked set done high when disabled, hence &done_bus
+// ----------------------------------------------------------------------------
+assign error_flag = |error_bus;
+always @(posedge s_axi_aclk) begin
+   done_delay <= {done_delay[0],&done_bus};
+   if (~global_enable)
+      done_flag <= 1'd0; 
+      if (~done_delay[1] & done_delay[0])
+         done_flag <= 1'd1; 
+end
+
+<: set counter 0 :>
+<: for {set t 0} {$t < [::dotd::dget cfg.NUM_DAC_TILES] } {incr t} { :>
+<: set enCount 0 :>
+<: if { ((($production_simulation & $CST_MASK_BIT_1) == $CST_MASK_BIT_1) || ($tb_dac_fft == "true")) } { :>
+// ----------------------------------------------------------------------------
+// Setup Tile Configuration Structs for tile <=:$t:>
+// ----------------------------------------------------------------------------
+
+tile_cfg_t tile_cfg_<=:$t:>;
+
+assign tile_cfg_<=:$t:>.adc_dac_n = 1'b0;                                      // DAC Tile Configuration
+assign tile_cfg_<=:$t:>.multiband = 3'd<=:[::dotd::dget ams.dac.t.$t.s.0.band]:>;   // Multiband setting
+<:     for {set s 0} {$s < [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]} {incr s} { :> 
+
+wire [32:0] mixer_freq_<=:${t}${s}:>;
+wire [31:0] tone_freq_<=:${t}${s}:>;
+wire [31:0] m<=:${t}${s}:>_ds_tone;
+
+
+   // DAC Tone generator frequency calculation
+   // Tile settings
+   // dac dg clock freq (MHz) = <=:[::dotd::dget ams.dac.t.$t.c.axis_aclk_freq]:>
+   // dac dg clock freq (Hz)  = <=:[conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.axis_aclk_freq] ]:>
+   // Slice settings
+   // Data Width (speeds up sine wave)= <=:[::dotd::dget ams.dac.t.$t.s.$s.Data_Width]:>
+   // Interpolation (slows down sine wave) = <=:[::dotd::dget ams.dac.t.$t.s.$s.decim]:>
+   // Mixer Mode (iq2r and iq2iq slows down sine wave) = <=:[::dotd::dget ams.dac.t.$t.s.$s.decim]:>
+   // 128 elements per LUT so divide by 128 as LUT contains one sine wave cycle
+
+   <: ;# Calculate the mixer frequency (fmixer) :>
+   <: set fs [::dotd::dget ams.dac.t.$t.c.samp] :>
+   <: set fs_hz [expr [conv_freq_mhz_float $fs ] ] :>
+   <: set slices [::dotd::dget "ams.dac.t.$t.c.slices"] :>
+   <: set zone 1 :>
+   <: if {($slices == 4 && ($s == 1 && [::dotd::dget ams.dac.t.$t.s.0.mixer] == 1)) || ($slices == 2 && ($s == 2 && [::dotd::dget ams.dac.t.$t.s.0.mixer] == 1))} { :>
+   <:   set mixer_i [::dotd::dget ams.dac.t.$t.s.0.mixer] :>
+   <:   set mixer_type_i [::dotd::dget ams.dac.t.$t.s.0.mixer_type] :>
+   <:   set coarse_freq_i [::dotd::dget ams.dac.t.$t.s.0.coarse_freq] :>
+   <:   set nco_freq_i [::dotd::dget ams.dac.t.$t.s.0.nco_freq] :>
+   <:   set dac_mode_i [::dotd::dget ams.dac.t.$t.s.0.datapath_mode] :>
+   <:   set neg_quad_i [::dotd::dget ams.dac.t.$t.s.0.neg_quad] :>
+   <: } elseif {$slices == 4 && $s == 3 && [::dotd::dget ams.dac.t.$t.s.2.mixer] == 1} { :>
+   <:   set mixer_i [::dotd::dget ams.dac.t.$t.s.2.mixer] :>
+   <:   set mixer_type_i [::dotd::dget ams.dac.t.$t.s.2.mixer_type] :>
+   <:   set coarse_freq_i [::dotd::dget ams.dac.t.$t.s.2.coarse_freq] :>
+   <:   set nco_freq_i [::dotd::dget ams.dac.t.$t.s.2.nco_freq] :>
+   <:   set dac_mode_i [::dotd::dget ams.dac.t.$t.s.2.datapath_mode] :>
+   <:   set neg_quad_i [::dotd::dget ams.dac.t.$t.s.2.neg_quad] :>
+   <: } else { :>
+   <:   set mixer_i [::dotd::dget ams.dac.t.$t.s.$s.mixer] :>
+   <:   set mixer_type_i [::dotd::dget ams.dac.t.$t.s.$s.mixer_type] :>
+   <:   set coarse_freq_i [::dotd::dget ams.dac.t.$t.s.$s.coarse_freq] :>
+   <:   set nco_freq_i [::dotd::dget ams.dac.t.$t.s.$s.nco_freq] :>
+   <:   set dac_mode_i [::dotd::dget ams.dac.t.$t.s.$s.datapath_mode] :>
+   <:   set neg_quad_i [::dotd::dget ams.dac.t.$t.s.$s.neg_quad] :>
+   <: } :>
+   <: if {([::dotd::dget ams.dac.t.$t.s.0.band] > 0)} { :>
+   <:   if {([::dotd::dget ams.dac.t.$t.s.0.band] == 1) && ($s < 2)} { :>
+   <:     set mixer_i [::dotd::dget ams.dac.t.$t.s.$s.mixer] :>
+   <:     set mixer_type_i [::dotd::dget ams.dac.t.$t.s.$s.mixer_type] :>
+   <:     set coarse_freq_i [::dotd::dget ams.dac.t.$t.s.$s.coarse_freq] :>
+   <:     set nco_freq_i [::dotd::dget ams.dac.t.$t.s.$s.nco_freq] :>
+   <:     set dac_mode_i [::dotd::dget ams.dac.t.$t.s.$s.datapath_mode] :>
+   <:     set neg_quad_i [::dotd::dget ams.dac.t.$t.s.$s.neg_quad] :>
+   <:   } :>
+   <:   if {([::dotd::dget ams.dac.t.$t.s.0.band] == 2) && ($s > 1)} { :>
+   <:     set mixer_i [::dotd::dget ams.dac.t.$t.s.$s.mixer] :>
+   <:     set mixer_type_i [::dotd::dget ams.dac.t.$t.s.$s.mixer_type] :>
+   <:     set coarse_freq_i [::dotd::dget ams.dac.t.$t.s.$s.coarse_freq] :>
+   <:     set nco_freq_i [::dotd::dget ams.dac.t.$t.s.$s.nco_freq] :>
+   <:     set dac_mode_i [::dotd::dget ams.dac.t.$t.s.$s.datapath_mode] :>
+   <:     set neg_quad_i [::dotd::dget ams.dac.t.$t.s.$s.neg_quad] :>
+   <:   } :>
+   <:   if {([::dotd::dget ams.dac.t.$t.s.0.band] > 2)} { :>
+   <:     set mixer_i [::dotd::dget ams.dac.t.$t.s.$s.mixer] :>
+   <:     set mixer_type_i [::dotd::dget ams.dac.t.$t.s.$s.mixer_type] :>
+   <:     set coarse_freq_i [::dotd::dget ams.dac.t.$t.s.$s.coarse_freq] :>
+   <:     set nco_freq_i [::dotd::dget ams.dac.t.$t.s.$s.nco_freq] :>
+   <:     set dac_mode_i [::dotd::dget ams.dac.t.$t.s.$s.datapath_mode] :>
+   <:     set neg_quad_i [::dotd::dget ams.dac.t.$t.s.$s.neg_quad] :>
+   <:   } :>
+   <: } :>
+   <: ;#  puts " DAC Tile ($t): Slice ($s):: mixer_type = $mixer_type_i :: mixer_mode = $mixer_i "  :> 
+   <: if { $mixer_type_i == 0 || ($mixer_type_i == 1 && $coarse_freq_i == 3)} { :>
+   <: ;#    puts " bypass mixer " :>
+   <:   if {$dac_mode_i == 2} { :>
+   <:     set fmixer_hz [expr [conv_freq_mhz_float $fs ] /2 ] :>
+   <:   } else { :>
+   <:     set fmixer_hz 0 :>
+   <:   } :>
+   <: ;#    puts " fmixer (Hz) = $fmixer_hz "  :>
+   <: } elseif { $mixer_type_i == 1} {      :>
+   <:   if {$dac_mode_i == 0 || $dac_mode_i == 3} { :>
+   <: ;#      puts " course mixer "  :>
+   <:     if { $coarse_freq_i == 0 } { :>
+   <:       ;# fs/2 :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] /2 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz " :>
+   <:     } elseif { $coarse_freq_i == 1 } { :>
+   <:       ;# fs/4 :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] /4 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz " :>
+   <:     } else { :>
+   <:       ;# ( coarse_freq = 2) -fs/4 = 3fs/4  :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] *3 /4 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz "          :>
+   <:     } :>
+   <:   } elseif {$dac_mode_i == 1} { :>  
+   <: ;#      puts " course mixer "  :>
+   <:     if { $coarse_freq_i == 0 } { :>
+   <:       ;# fs/4 :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] /4 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz " :>
+   <:     } elseif { $coarse_freq_i == 1 } { :>
+   <:       ;# fs/8 :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] /8 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz " :>
+   <:     } else { :>
+   <:       ;# ( coarse_freq = 2) -fs/8 = 7fs/8  :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] *7 /8 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz "          :>
+   <:     } :>  
+   <:   } else { :>   
+   <: ;#      puts " course mixer "  :>
+   <:     if { $coarse_freq_i == 0 } { :>
+   <:       ;# 3fs/4 :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] *3 /4 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz " :>
+   <:     } elseif { $coarse_freq_i == 1 } { :>
+   <:       ;# 5fs/8 :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] *5 /8 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz " :>
+   <:     } else { :>
+   <:       ;# ( coarse_freq = 2) 3fs/8  :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $fs ] *3 /8 ] :>
+   <: ;#        puts " fmixer (Hz) = $fmixer_hz "          :>
+   <:     } :>   
+   <:   } :>
+   <: } else {                                                             :>
+   <: ;#        puts " fine mixer "  :>
+   <:       set fmixer_hz [expr [conv_freq_mhz_float $nco_freq_i ] ] :>
+   <:       ;# Fine mixer frequency can now be set outside +/-fs/2 ( upto +/-10GHz ) :>
+   <:       ;# Calculate the equivalent fmixer frequency, between -fs/2 and +fs/2 :>
+   <:       set fmixer_init_hz $fmixer_hz :>
+   <:       while {$fmixer_hz > ($fs_hz / 2)} {:>
+   <:         set fmixer_hz [expr ($fmixer_hz - $fs_hz)] :>
+   <: ;#          puts "+ve fmixer equivalent (Hz) = $fmixer_hz "  :>
+   <:         if {$fmixer_hz >= 0} { :>
+   <:           set zone [expr ($zone + 2)] :>
+   <:         } else { :>
+   <:           set zone [expr ($zone + 1)] :>
+   <:         } :>
+   <:       } :>   
+   <:       while {$fmixer_hz < -($fs_hz / 2)} {:>
+   <:         set fmixer_hz [expr ($fmixer_hz + $fs_hz)] :>
+   <: ;#          puts "-ve fmixer equivalent (Hz) = $fmixer_hz "  :>
+   <:         if {$fmixer_hz <= 0} { :>
+   <:           set zone [expr ($zone + 2)] :>
+   <:         } else { :>
+   <:           set zone [expr ($zone + 1)] :>
+   <:         } :>
+   <:       } :>
+   <:       if {[expr ($zone % 2)] == 0} { :>
+   <:         set fmixer_hz [expr ($fmixer_hz * -1)] :>
+   <:       } :>
+   <: ;#        puts " fmixer init (Hz) = $fmixer_init_hz "  :>
+   <: ;#        puts " fmixer_equiv_hz (Hz) = $fmixer_hz "  :>
+   <:       if {$fmixer_hz < 0} {:>
+   <: ;#          puts " make fmixer +ve "  :>
+   <:           set fmixer_hz [expr ($fmixer_hz + [conv_freq_mhz_float $fs ])] :>
+   <:       } :>
+   <:       ;# if {$production_simulation == 0} { :>
+   <:       ;#  Normalize so that the mixer frequency falls into a FFT bin :>
+   <:       set fft_unit [expr {[conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.samp]] / 1024.0}] :>
+   <:       set fm_bin [expr {$fmixer_hz / $fft_unit}] :>
+   <:       set fmixer_hz [expr {round($fm_bin) * $fft_unit}] :>
+   <:       set fmixer_hz [expr {round($fmixer_hz)}] :>
+   <:       ;# } :>
+   <: ;#        puts " fmixer inititial (gui) value (Hz) = $fmixer_init_hz , for tile = $t, slice = $s"  :>
+   <: ;#        puts " fmixer_equiv_hz (Hz) = $fmixer_hz , for tile = $t, slice = $s"  :>
+   <: } :>
+   <: set fmixer_hz [expr {1000 * $fmixer_hz}] :>
+
+   <: ;#  puts "CALCULATE the data gen, generated TONE FREQUENCY " :>
+   <:;# calculate the data gen, generated tone frequency :>
+   <: if {$mixer_i < 2} { :>
+   <:;# i.e iq2 or iq2iq :>
+   <:;# i.e when IQ INPUT is used. iq mode uses LUT for I and Q so divide freq by 2 :>
+   // iq tone (Hz) = <=:[conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.axis_aclk_freq] ]:> * <=:[::dotd::dget ams.dac.t.$t.s.$s.Data_Width]:> / (128 * 2 * <=:[::dotd::dget ams.dac.t.$t.s.$s.decim]:>)
+   <: set tone [expr [conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.axis_aclk_freq] ] * [::dotd::dget ams.dac.t.$t.s.$s.Data_Width] / (128 * 2) ] :>
+   <: if {$production_simulation == 0} { :>
+   <: if {$mixer_i == 1} { :>
+   <:   if {($s < 2 && ([::dotd::dget ams.dac.t.$t.s.0.band] == 0 || [::dotd::dget ams.dac.t.$t.s.0.band] == 2)) || :>
+   <:       ($s >= 2 && ([::dotd::dget ams.dac.t.$t.s.0.band] == 0 || [::dotd::dget ams.dac.t.$t.s.0.band] == 1))} { :>
+   <:     if {$s % 2 == 0} { :>  
+   <:       if {$ipType > 1 && $s == 2 && $slices == 2} { :>
+   <:       # IQ -> IQ in alternate bond-out mode :>
+   <:         set tone [expr {$tone * pow(2, 0)}] :>
+   <:       } else { :>
+   <:         set tone [expr {$tone * pow(2, $s)}] :>
+   <:       } :>
+   <:     } else { :>
+   <:       set tone [expr {$tone * pow(2, ($s - 1))}] :>
+   <:     } :>
+   <:   } else { :>
+   <:     set tone [expr {$tone * pow(2, $s)}] :>
+   <:   } :>
+   <: } else { :>
+   <:   set tone [expr {$tone * pow(2, $s)}] :>
+   <: } :>
+   <: set tone [expr {round($tone)}] :>
+   <: } :>
+   <: set tone_mhz [expr $tone / 1000000] :>
+   <: ;# puts {iq_tone (Hz)} :> 
+   <: ;# puts ${tone} :>
+   <: ;#  puts " IQ INPUT, tone = $tone" :>
+   <: } else { :>
+   <: ;# REAL INPUT :>
+   <: ;# r2r :>
+   // real tone (Hz) = <=:[conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.axis_aclk_freq] ]:> * <=:[::dotd::dget ams.dac.t.$t.s.$s.Data_Width]:> / (128 * <=:[::dotd::dget ams.dac.t.$t.s.$s.decim]:>)
+   <: set tone [expr [conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.axis_aclk_freq] ] * [::dotd::dget ams.dac.t.$t.s.$s.Data_Width] / 128 ] :>
+   <: if {$production_simulation == 0} { :>
+   <: set tone [expr {$tone * pow(2, $s)}] :>
+   <: set tone [expr {round($tone)}] :>
+   <: } :>
+   <: set tone_mhz [expr $tone / 1000000] :>
+   <: ;# puts {real_tone (Hz)} :> 
+   <: ;# puts ${tone} :>
+   <: ;#  puts " REAL INPUT real_tone (Hz) = $tone , (MHz) = $tone_mhz" :>
+  <: } :>
+   <: ;# puts " DEBUG POINT 1 " :>
+
+assign mixer_freq_<=:${t}${s}:> = 33'd<=:fmixer_hz:>;
+assign tone_freq_<=:${t}${s}:>  = 32'd<=:$tone:>;
+  
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].adc_dac_n    = 1'b0;         // DAC Slice Configuration
+<:       if {[::dotd::dget ams.dac.t.$t.s.$s.en]} { :>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].enable       = (m<=:${t}${s}:>_enable & global_enable); 
+<:       } else {       :>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].enable       = 1'b0; 
+<:       }:>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].decim        = 16'd<=:[::dotd::dget ams.dac.t.$t.s.$s.decim]:>;        // decimation (for adc), or interpolation for dac
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].mixer        = 2'd<=:$mixer_i:>;         // mixer_mode is (r2c=0 / c2c=1 / r2r=2)
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].mixer_type   = 2'd<=:$mixer_type_i:>;         // bypassed/coarse/fine   
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].mixer_freq   = mixer_freq_<=:${t}${s}:>;        // mixer freq
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].fs           = 34'd<=:[expr {1000 * [conv_freq_mhz_float [::dotd::dget ams.dac.t.$t.c.samp] ]}]:>;        // sample freq
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].neg_quad     = 1'b<=:[conv_boolean  $neg_quad_i ]:>;         // 
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].nyquist_zone = 1'b<=:[::dotd::dget ams.dac.t.$t.s.$s.nyquist_zone] :>;         // 0 = zone_1, 1 = zone_2
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].is_4g        = 1'b<=:[::dotd::dget ams.cfg.is4g] :>;         // 4g part used
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].tone_freq    = m<=:${t}${s}:>_ds_tone;        // freq  of tone generated by generator
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].tone_level   = 16'b0;        // level of tone generated by generator (for future use)
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].dac_vop_mode = 1'b<=:[::dotd::dget ams.cfg.vop_mode] :>;         // DAC VOP mode
+<:     if {$silicon_revision == 0} { :>
+<:       if {[::dotd::dget ams.dac.t.$t.c.vop_code] < 6.4025} { :>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].dac_vop_code = 11'd0;        // DAC VOP code
+<:       } else { :>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].dac_vop_code = 11'd<=:[expr {round((([::dotd::dget ams.dac.t.$t.c.vop_code] - 6.4) / 0.025) - 1)}]:>;         // DAC VOP code
+<:       } :>
+<:     } else { :>
+<:       if {[::dotd::dget ams.dac.t.$t.c.vop_code] < 1.404375} { :>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].dac_vop_code = 11'd0;        // DAC VOP code
+<:       } else { :>
+assign tile_cfg_<=:$t:>.slice_cfg_setups[<=:${s}:>].dac_vop_code = 11'd<=:[expr {round((([::dotd::dget ams.dac.t.$t.c.vop_code] - 1.4) / 0.04375) - 1)}]:>;         // DAC VOP code
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+// ----------------------------------------------------------------------------
+// Data generator tile <=:$t:>
+// ----------------------------------------------------------------------------
+<=: CompName :>_demo_tb_rfdac_tile_sink tile_sink_<=:$t:>_i(
+<: if { ((($production_simulation & $CST_MASK_BIT_1) == $CST_MASK_BIT_1) || ($tb_dac_fft == "true")) } { :>
+  .tile_cfg           (tile_cfg_<=:$t:>),
+<: } :>
+<:     for {set s 0} {$s < [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]} {incr s} { :>
+	// Connect data source <=:$s:>
+   .s<=:${s}:>_error               (error_bus[<=:$counter:>]),
+<:        incr counter :>
+<: ;# Calculate inputs for each slice (independant of slice being enabled or not) :>
+   <: ;# puts  " ============================== " :>
+   <: ;# puts  " rfdac_data_sink PRINT OUTPUT START   " :>
+   <: ;# puts  " ============================== " :>   
+<: ;# Add ports for each slice :>
+
+<:        if { [::dotd::dget ams.dac.t.$t.s.$s.en] } { :>
+<:           incr enCount :>
+   .s<=:${s}:>_enable              (m<=:${t}${s}:>_enable & global_enable), //
+   .s<=:${s}:>_inc                 (m<=:${t}${s}:>_inc             ), //
+   .s<=:${s}:>_type                (m<=:${t}${s}:>_type            ), //
+   .s<=:${s}:>_scaling_factor      (m<=:${t}${s}:>_scaling_factor  ), //
+   .s<=:${s}:>_offset              (m<=:${t}${s}:>_offset          ), //
+   .s<=:${s}:>_clk_phase_hl        ({m<=:${t}${s}:>_phase_high,m<=:${t}${s}:>_phase_low}),
+   .s<=:${s}:>_change_count        (m<=:${t}${s}:>_change_count    ),
+   // 
+   .s<=:${s}:>_ds_ctrl             (m<=:${t}${s}:>_ds_ctrl         ),
+   .s<=:${s}:>_ds_fft_exec_cnt     (m<=:${t}${s}:>_ds_fft_exec_cnt ),
+   .s<=:${s}:>_ds_fft_max_level    (m<=:${t}${s}:>_ds_fft_max_level),
+   .s<=:${s}:>_ds_status           (m<=:${t}${s}:>_ds_status       ),
+   .s<=:${s}:>_din_p               (vin_<=:${t}${s}:>_p            ), //
+   .s<=:${s}:>_din_n               (vin_<=:${t}${s}:>_n            ), //  
+
+ <:       } else { :>
+   .s<=:${s}:>_enable              ({1{1'b0}}                      ), //
+   .s<=:${s}:>_inc                 ({p_useable_width{1'b0}}        ), //
+   .s<=:${s}:>_type                ({p_data_type_width{1'b0}}      ), //
+   .s<=:${s}:>_scaling_factor      (32'd0                          ), //
+   .s<=:${s}:>_offset              (32'd0                          ), //
+   .s<=:${s}:>_clk_phase_hl        (32'd0                          ),
+   .s<=:${s}:>_change_count        (16'd0                          ),
+   // 
+   .s<=:${s}:>_ds_ctrl             (8'd0                           ),
+   .s<=:${s}:>_ds_fft_exec_cnt     (                               ),
+   .s<=:${s}:>_ds_fft_max_level    (                               ),
+   .s<=:${s}:>_ds_status           (                               ),
+   .s<=:${s}:>_din_p               (64'd0                          ), //
+   .s<=:${s}:>_din_n               (64'd0                          ), //
+
+ <:    } :>
+ <:  }   :>
+ <:    if { $enCount != 0 } { :>
+  .clk_samp                        (sample_rate<=:${t}:>_clk       ), //
+  .clk_fabric                      (fabric_rate<=:${t}:>_clk       ), //
+ <:    } else { :>
+  .clk_samp                        (1'd0                           ), //
+  .clk_fabric                      (1'd0                           ), //
+ <:    } :>
+  .done                            (done_bus[<=:$t:>]              )  //
+  
+  );
+ <: } :>
+
+//-----------------------------------------------------------------------------
+// Create a Tile/Slice ordered bus for the AXI interface
+//-----------------------------------------------------------------------------
+<: set bitAddress 0:>
+<: set rtAddress 0:>
+<: for {set t 0} {$t < $AXI_MAX_TILE_SUPPORT} {incr t} { :>
+<:    for {set s 0} {$s < [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]} {incr s} { :>
+<:       if { $t < [::dotd::dget cfg.NUM_DAC_TILES] } { :>
+<:          if {[::dotd::dget ams.dac.t.$t.c.on] } { :>
+assign done_axi_reg [<=:[format "%2d" $bitAddress]:>] = done_bus [<=:$t:>];
+assign error_axi_reg[<=:[format "%2d" $bitAddress]:>] = error_bus[<=:$bitAddress:>];
+<:          incr rtAddress:>
+<:          } else { :>
+assign done_axi_reg [<=:[format "%2d" $bitAddress]:>] = 1'd1;
+assign error_axi_reg[<=:[format "%2d" $bitAddress]:>] = 1'd0;
+<:          } :>
+<:       } else { :>
+assign done_axi_reg [<=:[format "%2d" $bitAddress]:>] = 1'd1;
+assign error_axi_reg[<=:[format "%2d" $bitAddress]:>] = 1'd0;
+<:       } :>
+<:       incr bitAddress:>
+<:    } :>
+<: } :>
+
+//-----------------------------------------------------------------------------
+// Other clock domain IO
+//-----------------------------------------------------------------------------
+<=: CompName :>_demo_tb_hsdac_ctrl hsdac_exdes_ctrl_i (
+<:  for {set t 0} {$t < $AXI_MAX_TILE_SUPPORT} {incr t} { :>
+<:    for {set s 0} {$s < [::dotd::dget cfg.NUM_DAC_SLICE_PER_TILE]} {incr s} { :>
+<:       if { $t < [::dotd::dget cfg.NUM_DAC_TILES] } { :>
+<:          if {[::dotd::dget ams.dac.t.$t.s.$s.en] } { :>
+   .dac<=:${t}${s}:>_ds_enable_0         (m<=:${t}${s}:>_enable        ), //
+   .dac<=:${t}${s}:>_ds_inc_0            (m<=:${t}${s}:>_inc           ), //
+   .dac<=:${t}${s}:>_ds_type_0           (m<=:${t}${s}:>_type          ), //
+   .dac<=:${t}${s}:>_ds_scaling_factor_0 (m<=:${t}${s}:>_scaling_factor), //
+   .dac<=:${t}${s}:>_ds_offset_0         (m<=:${t}${s}:>_offset        ), //
+   .dac<=:${t}${s}:>_ds_phase_high_0     (m<=:${t}${s}:>_phase_high    ), //
+   .dac<=:${t}${s}:>_ds_phase_low_0      (m<=:${t}${s}:>_phase_low     ), //
+   .dac<=:${t}${s}:>_ds_out_clk_div_0    (),
+   .dac<=:${t}${s}:>_ds_error_0          (1'd0), //
+   .dac<=:${t}${s}:>_ds_change_count_0   (m<=:${t}${s}:>_change_count      ), 
+   .dac<=:${t}${s}:>_ds_ctrl_0           (m<=:${t}${s}:>_ds_ctrl           ),
+   .dac<=:${t}${s}:>_ds_fft_exec_cnt_0   (m<=:${t}${s}:>_ds_fft_exec_cnt   ),
+   .dac<=:${t}${s}:>_ds_fft_max_level_0  (m<=:${t}${s}:>_ds_fft_max_level  ),
+   .dac<=:${t}${s}:>_ds_status_0         (m<=:${t}${s}:>_ds_status         ),
+<:          } else { :>
+   .dac<=:${t}${s}:>_ds_enable_0         (), //
+   .dac<=:${t}${s}:>_ds_inc_0            (), //
+   .dac<=:${t}${s}:>_ds_type_0           (), //
+   .dac<=:${t}${s}:>_ds_scaling_factor_0 (), //
+   .dac<=:${t}${s}:>_ds_offset_0         (), //
+   .dac<=:${t}${s}:>_ds_phase_high_0     (), //
+   .dac<=:${t}${s}:>_ds_phase_low_0      (), //
+   .dac<=:${t}${s}:>_ds_out_clk_div_0    (), // 
+   .dac<=:${t}${s}:>_ds_error_0          (1'd0), //
+   .dac<=:${t}${s}:>_ds_change_count_0   (), //
+   .dac<=:${t}${s}:>_ds_ctrl_0           (),
+   .dac<=:${t}${s}:>_ds_fft_exec_cnt_0   (32'd0),
+   .dac<=:${t}${s}:>_ds_fft_max_level_0  (32'd0),
+   .dac<=:${t}${s}:>_ds_status_0         (8'd0),
+<:          } :>
+<:       } else { :>
+   .dac<=:${t}${s}:>_ds_enable_0         (), //
+   .dac<=:${t}${s}:>_ds_inc_0            (), //
+   .dac<=:${t}${s}:>_ds_type_0           (), //
+   .dac<=:${t}${s}:>_ds_scaling_factor_0 (), //
+   .dac<=:${t}${s}:>_ds_offset_0         (), //
+   .dac<=:${t}${s}:>_ds_phase_high_0     (), //
+   .dac<=:${t}${s}:>_ds_phase_low_0      (), //
+   .dac<=:${t}${s}:>_ds_out_clk_div_0    (), // 
+   .dac<=:${t}${s}:>_ds_error_0          (1'd0), //
+   .dac<=:${t}${s}:>_ds_change_count_0   (), 
+   .dac<=:${t}${s}:>_ds_ctrl_0           (),
+   .dac<=:${t}${s}:>_ds_fft_exec_cnt_0   (32'd0),
+   .dac<=:${t}${s}:>_ds_fft_max_level_0  (32'd0),
+   .dac<=:${t}${s}:>_ds_status_0         (8'd0),
+<:       } :>
+
+<:    } :>
+<:       if { $t < [::dotd::dget cfg.NUM_DAC_TILES] } { :>
+   .dac<=:${t}:>0_ds_tone_default_0   (tone_freq_<=:${t}:>0          ),
+   .dac<=:${t}:>0_ds_tone_0           (m<=:${t}:>0_ds_tone           ),
+   .dac<=:${t}:>1_ds_tone_default_0   (tone_freq_<=:${t}:>1          ),
+   .dac<=:${t}:>1_ds_tone_0           (m<=:${t}:>1_ds_tone           ),
+   .dac<=:${t}:>2_ds_tone_default_0   (tone_freq_<=:${t}:>2          ),
+   .dac<=:${t}:>2_ds_tone_0           (m<=:${t}:>2_ds_tone           ),
+   .dac<=:${t}:>3_ds_tone_default_0   (tone_freq_<=:${t}:>3          ),
+   .dac<=:${t}:>3_ds_tone_0           (m<=:${t}:>3_ds_tone           ),
+<:       } else { :>
+   .dac<=:${t}:>0_ds_tone_default_0   (32'd0),
+   .dac<=:${t}:>0_ds_tone_0           (),
+   .dac<=:${t}:>1_ds_tone_default_0   (32'd0),
+   .dac<=:${t}:>1_ds_tone_0           (),
+   .dac<=:${t}:>2_ds_tone_default_0   (32'd0),
+   .dac<=:${t}:>2_ds_tone_0           (),
+   .dac<=:${t}:>3_ds_tone_default_0   (32'd0),
+   .dac<=:${t}:>3_ds_tone_0           (),
+<:       } :>
+<: } :>
+   .dac_fab_reset0         (s_axi_aresetn   ),// This is a negedge reset
+   .dac_fab_reset1         (s_axi_aresetn   ),
+   .dac_fab_reset2         (s_axi_aresetn   ),
+   .dac_fab_reset3         (s_axi_aresetn   ),
+
+   .dac_fab_clk0           (s_axi_aclk      ),
+   .dac_fab_clk1           (s_axi_aclk      ),
+   .dac_fab_clk2           (s_axi_aclk      ),
+   .dac_fab_clk3           (s_axi_aclk      ),
+
+   .enable                 (global_enable   ),
+
+   .done_axi_reg           (done_axi_reg    ), 
+   .error_axi_reg          (error_axi_reg   ), 
+   .clock_enable_reg       (clock_enable_reg),
+
+   .timeout_enable_in      (1'd0            ),
+   .timeout_value_in       (12'd0           ),
+
+   .s_axi_aclk             (s_axi_aclk      ),
+   .s_axi_aresetn          (s_axi_aresetn   ),
+
+   .s_axi_awaddr           (s_axi_awaddr    ),
+   .s_axi_awvalid          (s_axi_awvalid   ),
+   .s_axi_awready          (s_axi_awready   ),
+   .s_axi_wdata            (s_axi_wdata     ),
+   .s_axi_wvalid           (s_axi_wvalid    ),
+   .s_axi_wready           (s_axi_wready    ),
+   .s_axi_bresp            (s_axi_bresp     ),
+   .s_axi_bvalid           (s_axi_bvalid    ),
+   .s_axi_bready           (s_axi_bready    ),
+   .s_axi_araddr           (s_axi_araddr    ),
+   .s_axi_arvalid          (s_axi_arvalid   ),
+   .s_axi_arready          (s_axi_arready   ),
+   .s_axi_rdata            (s_axi_rdata     ),
+   .s_axi_rresp            (s_axi_rresp     ),
+   .s_axi_rvalid           (s_axi_rvalid    ),
+   .s_axi_rready           (s_axi_rready    )
+
+);
+
+   <: ;# puts  " ============================== " :>
+   <: ;# puts  " rfdac_data_sink PRINT OUTPUT END   " :>
+   <: ;# puts  " ============================== " :>
+
+endmodule

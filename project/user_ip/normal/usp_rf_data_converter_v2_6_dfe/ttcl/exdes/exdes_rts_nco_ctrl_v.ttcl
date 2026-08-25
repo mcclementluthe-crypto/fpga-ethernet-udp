@@ -1,0 +1,123 @@
+<#: ttcl/variables.ttcl :>
+<: if {!($adc_ncoRts || $dac_ncoRts)} { :>
+<: ttcl_return :>
+<: } :>
+<: set EntityName [ttcl_string_concat "${CompName}_exdes_rts_nco_ctrl"] :>
+<: setFileName $EntityName :>
+<: setFileExtension ".v" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation"] :>
+//----------------------------------------------------------------------------
+
+// Title : NCO update state machine
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+
+<#: ttcl/disclaimer_hash.ttcl :>
+`timescale 1ns / 1ps
+
+module <=: EntityName :> #(
+  parameter USER_CTRL = 0 )
+(
+  input              clk,
+  input              reset,
+  input              start_update,
+  input              nco_update_busy,
+
+  input              usr_sysref_int_reenable,
+  input              usr_sysref_int_gating,
+<:  for { set i 0 } { $i < 4 } { incr i } { :>
+  input      [47:0]  usr_conv<=:$i:>_nco_freq,
+  input      [17:0]  usr_conv<=:$i:>_nco_phase,
+  input              usr_conv<=:$i:>_nco_phase_rst,
+  input       [5:0]  usr_conv<=:$i:>_nco_update_en,
+<:  } :>
+<:  for { set i 0 } { $i < 4 } { incr i } { :>
+  output reg [47:0]  conv<=:$i:>_nco_freq,
+  output reg [17:0]  conv<=:$i:>_nco_phase,
+  output reg         conv<=:$i:>_nco_phase_rst,
+  output reg  [5:0]  conv<=:$i:>_nco_update_en,
+<:  } :>
+
+  output             nco_sysref_int_reenable,
+  output             nco_sysref_int_gating,
+  output reg         nco_update_req
+);
+
+  reg   [1:0]  nco_update;
+  localparam idle             = 2'd0;
+  localparam wait_busy        = 2'd1;
+  localparam wait_done        = 2'd2;
+
+<:  for { set i 0 } { $i < 4 } { incr i } { :>
+  wire [47:0]  freq<=:$i:>;
+  wire [17:0]  phase<=:$i:>;
+  wire         phase_rst<=:$i:>;
+  wire  [5:0]  update_en<=:$i:>;
+<:  } :>
+
+  assign nco_sysref_int_reenable    = (USER_CTRL == 1) ? usr_sysref_int_reenable  : 1'b0;
+  assign nco_sysref_int_gating      = (USER_CTRL == 1) ? usr_sysref_int_gating    : 1'b0;
+<:  for { set i 0 } { $i < 4 } { incr i } { :>
+  assign freq<=:$i:>      = (USER_CTRL == 1) ? usr_conv<=:$i:>_nco_freq      : 48'h140000000000;
+  assign phase<=:$i:>     = (USER_CTRL == 1) ? usr_conv<=:$i:>_nco_phase     : 18'h10000;
+  assign phase_rst<=:$i:> = (USER_CTRL == 1) ? usr_conv<=:$i:>_nco_phase_rst : 1'b1;
+  assign update_en<=:$i:> = (USER_CTRL == 1) ? usr_conv<=:$i:>_nco_update_en : 6'h3F;
+
+<:  } :>
+
+  always @(posedge clk)
+  begin
+    if (reset == 1'b0) begin
+      nco_update_req          <= 1'b0;
+      nco_update              <= idle;
+    end
+    else begin
+      case(nco_update)
+        idle: begin
+          if (start_update == 1'b1) begin
+            nco_update <= wait_busy;
+            nco_update_req <= 1'b1;
+<:  for { set i 0 } { $i < 4 } { incr i } { :>
+            conv<=:$i:>_nco_freq <= freq<=:$i:>;
+            conv<=:$i:>_nco_phase <= phase<=:$i:>;
+            conv<=:$i:>_nco_phase_rst <= phase_rst<=:$i:>;
+            conv<=:$i:>_nco_update_en <= update_en<=:$i:>;
+<:  } :>
+          end
+          else begin
+            nco_update <= idle;
+          end
+        end
+
+        wait_busy: begin
+          nco_update_req <= 1'b0;
+          if (nco_update_busy == 1'b0) begin
+            // I need to wait for the process to begin.
+            // I don't know when busy will go high, depends
+            // on PoR FSM and DRP bus
+            nco_update <= wait_busy;
+          end
+          else begin
+            nco_update <= wait_done;
+          end
+        end
+
+        wait_done: begin
+          if (nco_update_busy != 1'b0) begin
+            nco_update <= wait_done;
+          end
+          else begin
+            nco_update <= idle;
+          end
+        end
+
+        default: begin
+          nco_update_req <= 1'b0;
+          nco_update <= idle;
+        end
+
+      endcase
+    end
+  end
+endmodule

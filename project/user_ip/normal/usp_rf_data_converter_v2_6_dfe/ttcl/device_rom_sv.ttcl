@@ -1,0 +1,493 @@
+<#: ttcl/variables.ttcl :>
+<#: ttcl/reg_maps.ttcl :>
+<: set EntityName [ttcl_string_concat $CompName "_device_rom"] :>
+<: setFileName $EntityName :>
+<: setFileExtension ".sv" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : ROM for tile configuration
+// Project : Ultrascale+ RF Data Converter Subsystem
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ps/1ps
+
+module <=: $EntityName :> (
+    aux_clk,
+    data_index,
+    data_out,
+    addr_out,
+    tile_out
+  );
+
+    input aux_clk;
+
+    input [10:0] data_index;
+
+    output [15:0] data_out;
+    output [10:0] addr_out;
+    output [2:0]  tile_out;
+
+    reg [29:0] data;
+
+    // The 30-bit data in the array follows the format below:
+    // 29:27 |  26:24  |    23:16    |    15:0
+    // Tile  |  Slice  | DRP Address |  DRP Data
+
+    (* rom_style = "distributed" *) reg [29:0] data_array [0:<=: data_size :>] = '{
+<: set conf    [dict get $adc_tile_data_for_tile_config adc 0 settings] :>
+<: set adc0src [dict get $conf clkSrc] :>
+<: if {$adc_tiles > 1} { :>
+<:   set conf    [dict get $adc_tile_data_for_tile_config adc 1 settings] :>
+<:   set adc1src [dict get $conf clkSrc] :>
+<: } else { :>
+<:   set adc1src 0 :>
+<: } :>
+<: if {$adc_tiles > 2} { :>
+<:   set conf    [dict get $adc_tile_data_for_tile_config adc 2 settings] :>
+<:   set adc2src [dict get $conf clkSrc] :>
+<: } else { :>
+<:   set adc2src 0 :>
+<: } :>
+<: if {$adc_tiles > 3} { :>
+<:   set conf    [dict get $adc_tile_data_for_tile_config adc 3 settings] :>
+<:   set adc3src [dict get $conf clkSrc] :>
+<: } else { :>
+<:   set adc3src 0 :>
+<: } :>
+<: for { set i 0 } { $i <= $adc_loop } { incr i } { :>
+<:   set adc_en [dict get $tile_dict converter "adc" tile_num $i on] :>
+<:   set conf [dict get $adc_tile_data_for_tile_config adc $i settings] :>
+<:   set clkSrc   [dict get $conf clkSrc] :>
+<:   set clkDist  [dict get $conf clkDist] :>
+<:   set outdiv [dict get $conf outdiv] :>
+<:   set dig_clk_freq [dict get $conf dataclk] :>
+<:   set outclkdiv [dict get $conf outclkdiv] :>
+<:   set adc_over_2_5 [dict get $conf adc_over_2_5] :>
+<:   if {$adc_en} { :>
+<:     set slice0_en [dict get $conf en0] :>
+<:     set slice1_en [dict get $conf en1] :>
+<:     set slice2_en [dict get $conf en2] :>
+<:     set slice3_en [dict get $conf en3] :>
+<:     set pll_en [dict get $conf pll] :>
+<:     set fbdiv_offset [dict get $conf fbdiv] :>
+<:     set vco_freq [dict get $conf vco] :>
+<:     set band [dict get $conf band] :>
+<:     set refclk_div [dict get $conf refclk_div] :>
+<:     set sliceSum [dict get $conf sliceSum] :>
+<: #RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+       30'h<=: [set_bias_and_ldo_en "bias" $i] :>,  // avcc_alg LDO's en ictrl (ADC<=:$i:>)
+       30'h<=: [set_bias_and_ldo_en "ldo" $i] :>,   // pll_vcoldo's en (ADC<=:$i:>)
+<: #RF_PLL_v04 end by_tzhang :>
+       30'h<=: [set_clk_ana_sel_adc $sliceSum $slice0_en $slice1_en $slice2_en $slice3_en $i] :>,  // Clock Network Control 0 (ADC<=:$i:>)
+       30'h<=: [set_clk_network_ctrl1 $ipType $pll_en $sysref_src $i $clkSrc $clkDist $outdiv $dac_start] :>,  // Clock Network Control 1 (ADC<=:$i:>)
+<:     if {$ipType > 1} { :>
+       30'h<=: [set_clk_distr_ctrl $pll_en $i $clkSrc $clkDist $clkNetworkRegs [expr {round($outdiv)}] $dac_start 1 $adc0src $adc1src $adc2src $adc3src] :>,  // Clock Distribution Control (ADC<=:$i:>)
+<:       if {$sliceSum == 4} { :>
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 0] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>0)
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 1] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>1)
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 2] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>2)
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 3] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>3)
+<:       } :>
+<:     } :>
+<:     if {$pll_en} { :>
+<:  set actual_vco_freq [expr {$vco_freq / 1000}] :>
+<:  set actual_fbdiv [expr {$fbdiv_offset + 2}] :>
+       30'h<=: [set_fb_div $fbdiv_offset $i] :>,  // PLL FB Div (ADC<=:$i:>)
+       30'h<=: [set_pll_divider $outdiv $i $clkSrc 1 $dac_start] :>,  // PLL Output Divide (ADC<=:$i:>)
+       30'h<=: [set_refclk_div $i $refclk_div $ipType $clkSrc $clkDist $dac_start] :>,  // PLL Ref clock divide (ADC<=:$i:>)
+       30'h<=: [set_pll_sdm_cfg0 $i $ipType] :>,  // PLL SDM CONFIG0 (ADC<=:$i:>)
+       30'h<=: [set_sdm_seed0 $i $ipType] :>,  // PLL SDM seed (ADC<=:$i:>)
+       30'h<=: [set_sdm_seed1 $i $ipType] :>,  // PLL SDM seed setup (ADC<=:$i:>)
+       30'h<=: [set_pll_spare0 $i $actual_vco_freq $actual_fbdiv $ipType 1] :>,  // PLL ChargePump setup (ADC<=:$i:>)
+<:     if {$ipType > 1} { :>
+       30'h<=: [set_pll_spare1 $i $ipType] :>,  // PLL temprature sensor control (ADC<=:$i:>)
+<:     } :>
+       30'h<=: [set_pll_chargepump $i $actual_vco_freq $actual_fbdiv $ipType 1] :>,  // PLL ChargePump setup (ADC<=:$i:>)
+       30'h<=: [set_pll_lpf0 $i $actual_vco_freq $actual_fbdiv $ipType 1] :>,  // PLL loop filter setup (ADC<=:$i:>)
+       30'h<=: [set_pll_lpf1 $i $ipType] :>,  // PLL loop filter setup (ADC<=:$i:>)
+       30'h<=: [set_pll_vco0 $i $ipType 1] :>,  // PLL VCO setup (ADC<=:$i:>)
+       30'h<=: [set_pll_vco1 $i $ipType] :>,  // PLL VCO setup (ADC<=:$i:>)
+       30'h<=: [set_pll_crs1 $i $actual_vco_freq $actual_fbdiv $ipType 1] :>,  // PLL Coarse Frequency setup (ADC<=:$i:>)
+       30'h<=: [set_pll_crs2 $i $ipType] :>,  // PLL Coarse Frequency setup (ADC<=:$i:>)
+       30'h<=: [set_pll_vreg $i $ipType] :>,  // PLL Voltage Regulator setup (ADC<=:$i:>)
+<:     } elseif {$ipType > 1} { :>
+       30'h<=: [set_pll_divider $outdiv $i $clkSrc 0 $dac_start] :>,  // PLL Output Divide (ADC<=:$i:>)
+<:     } :>
+       30'h<=: [set_clock_divide_device_rom $outclkdiv 0010 $i] :>,  // CLK_DIV (ADC<=:$i:>)
+       30'h<=: [set_sysref_dist_ctrl $i $dac_tiles $dac_start $is_rf4p] :>,  // SYSREF Distribution (ADC<=:$i:>)
+       30'h<=: [set_hscom_pwr_mask $pll_en $clk_detec $ipType $clkSrc $outdiv 1 $i] :>,  // HSCOM_PWR_MASK (ADC<=:$i:>)
+<:     if {$ipType > 1} { :>
+       30'h<=: [set_clk_detect_ctrl0 0 $i] :>,  // CLOCK_DETECT_CTRL0 (ADC<=:$i:>)
+       30'h<=: [set_clk_detect_ctrl1 0 $sliceSum $dig_clk_freq $adc_over_2_5 $i] :>,  // CLOCK_DETECT_CTRL1 (ADC<=:$i:>)
+<:     set conf0 [dict get $adc_slice_data_for_tile_config adc $i slice 0 settings] :>
+<:     set decim0 [dict get $conf0 decim] :>
+<:     set obs_decim0 [dict get $conf0 obs_decim] :>
+<:     set tdd_rts0 [dict get $conf0 tdd_rts] :>
+<:     set obs0 [dict get $conf0 obs] :>
+<:     set conf1 [dict get $adc_slice_data_for_tile_config adc $i slice 1 settings] :>
+<:     set decim1 [dict get $conf1 decim] :>
+<:     set obs_decim1 [dict get $conf1 obs_decim] :>
+<:     set tdd_rts1 [dict get $conf1 tdd_rts] :>
+<:     set obs1 [dict get $conf1 obs] :>
+<:     set conf2 [dict get $adc_slice_data_for_tile_config adc $i slice 2 settings] :>
+<:     set decim2 [dict get $conf2 decim] :>
+<:     set obs_decim2 [dict get $conf2 obs_decim] :>
+<:     set tdd_rts2 [dict get $conf2 tdd_rts] :>
+<:     set obs2 [dict get $conf2 obs] :>
+<:     set conf3 [dict get $adc_slice_data_for_tile_config adc $i slice 3 settings] :>
+<:     set decim3 [dict get $conf3 decim] :>
+<:     set obs_decim3 [dict get $conf3 obs_decim] :>
+<:     set tdd_rts3 [dict get $conf3 tdd_rts] :>
+<:     set obs3 [dict get $conf3 obs] :>
+       30'h<=: [set_adc_fifo_start $sliceSum $decim0 $decim1 $decim2 $decim3 0 $i] :>,  // FIFO_START (ADC<=:$i:>)
+<:       if {($tdd_rts0 == 2 || $obs0 == 1) || ($tdd_rts1 == 2 || $obs1 == 1) || ($tdd_rts2 == 2 || $obs2 == 1) || ($tdd_rts3 == 2 || $obs3 == 1)} { :>
+       30'h<=: [set_adc_fifo_start $sliceSum $obs_decim0 $obs_decim1 $obs_decim2 $obs_decim3 1 $i] :>,  // Observation channel FIFO_START (ADC<=:$i:>)
+<:       } :>
+<:     } :>
+<:     for { set j 0 } { $j <= 3 } { incr j } { :>
+<:       set conf [dict get $adc_slice_data_for_tile_config adc $i slice $j settings] :>
+<:       set en [dict get $conf on] :>
+<:       set Data_Width [dict get $conf Data_Width] :>
+<:       set Obs_Data_Width [dict get $conf Obs_Data_Width] :>
+<:       set decim [dict get $conf decim] :>
+<:       set obs_decim [dict get $conf obs_decim] :>
+<:       set data [dict get $conf data] :>
+<:       set mixer_type [dict get $conf mixer_type] :>
+<:       set mixer [dict get $conf mixer] :>
+<:       set neg_quad [dict get $conf neg_quad] :>
+<:       set nco_fcw [dict get $conf nco_fcw] :>
+<:       set nco_phase_offset [dict get $conf nco_phase_offset] :>
+<:       set coarse_mixer_freq [dict get $conf coarse_mixer_freq] :>
+<:       set nyquist [dict get $conf nyquist] :>
+<:       set chopping [dict get $conf chopping] :>
+<:       set dither [dict get $conf dither] :>
+<:       set ll_mode [dict get $conf ll_mode] :>
+<:       set tdd_rts [dict get $conf tdd_rts] :>
+<:       set obs [dict get $conf obs] :>
+<:       if {$mixer_type != 3 || $en} { :>
+<:         if {$sliceSum == 2} { :>
+<:           if {$mixer_type != 3} { :>
+       30'h<=: [set_adc_fabric_rate $Data_Width $decim $data $sliceSum $ipType 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Data Width
+       30'h<=: [set_decimation_config $data $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Decimation Config
+       30'h<=: [set_decimation_mode $decim $i $j $ipType 0] :>,  // ADC<=:$i:><=:$j:> Decimation Mode
+<:             if {$ll_mode != 0} { :>
+       30'h<=: [set_ll_path_adc $ll_mode $i $j] :>,  // ADC<=:$i:><=:$j:> Datapath
+<:             } :>
+<:             if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+       30'h<=: [set_adc_fabric_rate $Obs_Data_Width $obs_decim $data $sliceSum $ipType 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Observation Channel Data Width
+       30'h<=: [set_decimation_config $data $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Observation Channel Decimation Config
+       30'h<=: [set_decimation_mode $obs_decim $i $j $ipType 1] :>,  // ADC<=:$i:><=:$j:> Observation Channel Decimation Mode
+<:             } :>
+<:             if {$mixer_type == 0 || ($mixer_type == 1 && $coarse_mixer_freq == 3)} { :>
+<:               if {$chopping == 0 && $ipType < 2} { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:               } elseif {$mixer == 2} { :>
+       30'h<=: [set_mixer_config0_adc $data 0 $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data 0 $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:               } :>
+<:             } elseif {$mixer_type == 1} { :>
+<:               if {$chopping == 1 || $ipType > 1} { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:               } else { :>
+<:                 if {$coarse_mixer_freq == 0} { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:                 } else { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:                 } :>
+<:               } :>
+<:             } elseif {$mixer_type == 2} { :>
+       30'h<=: [set_mixer_mode_adc $data $mixer $neg_quad $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Mode
+       30'h<=: [set_nco_phase_mode $sliceSum $freq_hopping $ipType $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Phase Mode
+       30'h<=: [set_nco_frequency $nco_fcw 0 $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Frequency Word 0
+       30'h<=: [set_nco_frequency $nco_fcw 1 $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Frequency Word 1
+       30'h<=: [set_nco_frequency $nco_fcw 2 $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Frequency Word 2
+       30'h<=: [set_nco_phase0 $nco_phase_offset $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Phase Offset Word 0
+       30'h<=: [set_nco_phase1 $nco_phase_offset $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Phase Offset Word 1
+<:             } :>
+<:           } :>
+<:         } else { :>
+<:           if {$mixer_type != 3} { :>
+       30'h<=: [set_adc_fabric_rate $Data_Width $decim $data $sliceSum $ipType 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Data Width
+       30'h<=: [set_decimation_config $data $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Decimation Config
+       30'h<=: [set_decimation_mode $decim $i $j $ipType 0] :>,  // ADC<=:$i:><=:$j:> Decimation Mode
+<:             if {$ll_mode != 0} { :>
+       30'h<=: [set_ll_path_adc $ll_mode $i $j] :>,  // ADC<=:$i:><=:$j:> Datapath
+<:             } :>
+<:             if {($tdd_rts == 2 || $obs == 1) && $ipType > 1} { :>
+       30'h<=: [set_adc_fabric_rate $Obs_Data_Width $obs_decim $data $sliceSum $ipType 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Observation Channel Data Width
+       30'h<=: [set_decimation_config $data $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Observation Channel Decimation Config
+       30'h<=: [set_decimation_mode $obs_decim $i $j $ipType 1] :>,  // ADC<=:$i:><=:$j:> Observation Channel Decimation Mode
+<:             } :>
+<:             if {$mixer_type == 0 || ($mixer_type == 1 && $coarse_mixer_freq == 3)} { :>
+<:               if {$chopping == 0 && $ipType < 2} { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:               } elseif {$mixer == 2} { :>
+       30'h<=: [set_mixer_config0_adc $data 0 $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data 0 $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:               } :>
+<:             } elseif {$mixer_type == 1} { :>
+<:               if {$chopping == 1 || $ipType > 1} { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:               } else { :>
+<:                 if {$coarse_mixer_freq == 0} { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 1 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:                 } else { :>
+       30'h<=: [set_mixer_config0_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_adc $data $mixer $coarse_mixer_freq $sliceSum 0 $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Config 1
+<:                 } :>
+<:               } :>
+<:             } elseif {$mixer_type == 2} { :>
+       30'h<=: [set_mixer_mode_adc $data $mixer $neg_quad $i $j] :>,  // ADC<=:$i:><=:$j:> Mixer Mode
+       30'h<=: [set_nco_phase_mode $sliceSum $freq_hopping $ipType $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Phase Mode
+       30'h<=: [set_nco_frequency $nco_fcw 0 $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Frequency Word 0
+       30'h<=: [set_nco_frequency $nco_fcw 1 $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Frequency Word 1
+       30'h<=: [set_nco_frequency $nco_fcw 2 $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Frequency Word 2
+       30'h<=: [set_nco_phase0 $nco_phase_offset $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Phase Offest Word 0
+       30'h<=: [set_nco_phase1 $nco_phase_offset $i $j] :>,  // ADC<=:$i:><=:$j:> NCO Phase Offest Word 1
+<:             } :>
+<:           } :>
+<:         } :>
+       30'h<=: [set_switch_matrix_config $sliceSum $data $mixer $i $j $band] :>,  // ADC<=:$i:><=:$j:> Switch Matrix Config
+<:         if {$en} { :>
+       30'h<=: [set_rx_mc_config0 $sliceSum $i $j $dither [expr {round($outdiv)}] $pll_en $clkSrc $clkDist $dac_start $ipType] :>,  // ADC<=:$i:><=:$j:> RX MC Config 0
+<:           if {$ipType > 1} { :>
+       30'h<=: [set_dsa_ctrl $silicon_revision $i $j] :>,  // ADC<=:$i:><=:$j:> DSA Control
+<:           } :>
+<:         } :>
+       30'h<=: [set_ti_dcb_ctrl0 $sliceSum $chopping $ipType $i $j] :>,  // ADC<=:$i:><=:$j:> TI_DCB_CTRL0
+       30'h<=: [set_ti_time_skew_ctrl0 $nyquist $chopping $sliceSum $ipType $i $j] :>,  // ADC<=:$i:><=:$j:> TI_TIME_SKEW_CTRL0
+<:         if {$ipType > 1} { :>
+       30'h<=: [set_ti_time_skew_ctrl5 $chopping $i $j] :>,  // ADC<=:$i:><=:$j:> TI_TIME_SKEW_CTRL5
+<:           if {$mixer_type == 3} { :>
+<:             if {$j % 2 == 1} { :>
+<:               set conf [dict get $adc_slice_data_for_tile_config adc $i slice [expr {$j - 1}] settings] :>
+<:               set en [dict get $conf on] :>
+<:               set decim [dict get $conf decim] :>
+<:               set obs_decim [dict get $conf obs_decim] :>
+<:               set tdd_rts [dict get $conf tdd_rts] :>
+<:               set obs [dict get $conf obs] :>
+<:               if {$en && $decim == 1} { :>
+       30'h<=: [set_decimation_mode $decim $i $j $ipType 0] :>,  // ADC<=:$i:><=:$j:> Decimation Mode
+<:               } :>
+<:               if {$en && $obs_decim == 1 && ($tdd_rts == 2 || $obs == 1)} { :>
+       30'h<=: [set_decimation_mode $decim $i $j $ipType 1] :>,  // ADC<=:$i:><=:$j:> Observation Channel Decimation Mode
+<:               } :>
+<:             } :>
+<:           } :>
+<:         } :>
+<:         if {($tdd_rts != 0) && $ipType > 1} { :>
+       30'h<=: [set_adc_tdd_mode $i $j] :>,  // ADC<=:$i:><=:$j:> TDD_MODE
+<:         } :>
+<:         if {$ipType > 1} { :>
+       30'h<=: [set_adc_cal_freeze_mask $i $j] :>,  // ADC<=:$i:><=:$j:> CAL_FREEZE_MASK
+<:         } :>
+       30'h<=: [set_adc_fabric_debug $Data_Width $i $j] :>,  // ADC<=:$i:><=:$j:> FABRIC_DEBUG
+<:       } :>
+<:     } :>
+<:   } else { :>
+<: #RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+       30'h<=: [set_bias_and_ldo_en "bias" $i] :>,  // avcc_alg LDO's en ictrl (ADC<=:$i:>)
+       30'h<=: [set_bias_and_ldo_en "ldo" $i] :>,   // pll_vcoldo's en (ADC<=:$i:>)
+<: #RF_PLL_v04 end by_tzhang :>
+       30'h<=: [set_sysref_dist_ctrl $i $dac_tiles $dac_start $is_rf4p] :>,  // SYSREF Distribution (ADC<=:$i:>)
+<:     if {$ipType > 1 && $clkSrc != $i} { :>
+       30'h<=: [set_clk_distr_ctrl 0 $i $clkSrc $clkDist $clkNetworkRegs [expr {round($outdiv)}] $dac_start 1 $adc0src $adc1src $adc2src $adc3src] :>,  // Clock Distribution Control (ADC<=:$i:>)
+<:     } :>
+<:     if {$ipType > 1} { :>
+<:       set sliceSum [dict get $conf sliceSum] :>
+<:       if {$sliceSum == 4} { :>
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 0] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>0)
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 1] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>1)
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 2] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>2)
+       30'h<=: [set_rx_pair_mc_config0_stage0 $i 3] :>,  // RX_PAIR_MC_CONFIG0 (ADC<=:$i:>3)
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+<: for { set i 0 } { $i <= $dac_loop } { incr i } { :>
+<:   set dac_en [dict get $tile_dict converter "dac" tile_num $i on] :>
+<:   set conf [dict get $dac_tile_data_for_tile_config dac $i settings] :>
+<:   set clkSrc   [dict get $conf clkSrc] :>
+<:   set clkDist  [dict get $conf clkDist] :>
+<:   set outdiv [dict get $conf outdiv] :>
+<:   set dig_clk_freq [dict get $conf dataclk] :>
+<:   if {$dac_en} { :>
+<:     set slice0_en [dict get $conf en0] :>
+<:     set slice1_en [dict get $conf en1] :>
+<:     set slice2_en [dict get $conf en2] :>
+<:     set slice3_en [dict get $conf en3] :>
+<:     set pll_en [dict get $conf pll] :>
+<:     set fbdiv_offset [dict get $conf fbdiv] :>
+<:     set vco_freq [dict get $conf vco] :>
+<:     set band [dict get $conf band] :>
+<:     set refclk_div [dict get $conf refclk_div] :>
+<:     set sliceTotal [dict get $conf sliceTotal] :>
+<:     set outclkdiv [dict get $conf outclkdiv] :>
+<:     set vop_code [dict get $conf vop] :>
+<:     set dac_coupling [dict get $conf coupling] :>
+<: #RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+       30'h<=: [set_bias_and_ldo_en "bias" [expr {$i+$dac_start}]] :>,  // avcc_alg LDO's en ictrl (DAC<=:$i:>)
+       30'h<=: [set_bias_and_ldo_en "ldo" [expr {$i+$dac_start}]] :>,   // pll_vcoldo's en (DAC<=:$i:>)
+<: #RF_PLL_v04 end by_tzhang :>
+       30'h<=: [set_clk_ana_sel_dac $slice0_en $slice1_en $slice2_en $slice3_en [expr {$i+$dac_start}]] :>,  // Clock Network Control 0 (DAC<=:$i:>)
+       30'h<=: [set_clk_network_ctrl1 $ipType $pll_en $sysref_src [expr {$i+$dac_start}] $clkSrc $clkDist $outdiv $dac_start] :>,  // Clock Network Control 1 (DAC<=:$i:>)
+<:     if {$ipType > 1} { :>
+       30'h<=: [set_clk_distr_ctrl $pll_en [expr {$i+$dac_start}] $clkSrc $clkDist $clkNetworkRegs [expr {round($outdiv)}] $dac_start 0 0 0 0 0] :>,  // Clock Distribution Control (DAC<=:$i:>)
+<:     } :>
+<:     if {$pll_en} { :>
+<:  set actual_vco_freq [expr {$vco_freq / 1000}] :>
+<:  set actual_fbdiv [expr {$fbdiv_offset + 2}] :>
+       30'h<=: [set_fb_div $fbdiv_offset [expr {$i+$dac_start}]] :>,  // PLL FB Div (DAC<=:$i:>)
+       30'h<=: [set_pll_divider $outdiv [expr {$i+$dac_start}] $clkSrc 1 $dac_start] :>,  // PLL Output Divide (DAC<=:$i:>)
+       30'h<=: [set_refclk_div [expr {$i+$dac_start}] $refclk_div $ipType $clkSrc $clkDist $dac_start] :>,  // PLL Ref clock divide (DAC<=:$i:>)
+       30'h<=: [set_pll_sdm_cfg0 [expr {$i+$dac_start}] $ipType] :>,  // PLL SDM CONFIG0 (DAC<=:$i:>)
+       30'h<=: [set_sdm_seed0 [expr {$i+$dac_start}] $ipType] :>,  // PLL SDM seed (DAC<=:$i:>)
+       30'h<=: [set_sdm_seed1 [expr {$i+$dac_start}] $ipType] :>,  // PLL SDM seed setup (DAC<=:$i:>)
+       30'h<=: [set_pll_spare0 [expr {$i+$dac_start}] $actual_vco_freq $actual_fbdiv $ipType 0] :>,  // PLL ChargePump setup (DAC<=:$i:>)
+<:     if {$ipType > 1} { :>
+       30'h<=: [set_pll_spare1 [expr {$i+$dac_start}] $ipType] :>,  // PLL temprature sensor control (DAC<=:$i:>)
+<:     } :>
+       30'h<=: [set_pll_chargepump [expr {$i+$dac_start}] $actual_vco_freq $actual_fbdiv $ipType 0] :>,  // PLL ChargePump setup (DAC<=:$i:>)
+       30'h<=: [set_pll_lpf0 [expr {$i+$dac_start}] $actual_vco_freq $actual_fbdiv $ipType 0] :>,  // PLL loop filter setup (DAC<=:$i:>)
+       30'h<=: [set_pll_lpf1 [expr {$i+$dac_start}] $ipType] :>,  // PLL loop filter setup (DAC<=:$i:>)
+       30'h<=: [set_pll_vco0 [expr {$i+$dac_start}] $ipType 0] :>,  // PLL VCO setup (DAC<=:$i:>)
+       30'h<=: [set_pll_vco1 [expr {$i+$dac_start}] $ipType] :>,  // PLL VCO setup (DAC<=:$i:>)
+       30'h<=: [set_pll_crs1 [expr {$i+$dac_start}] $actual_vco_freq $actual_fbdiv $ipType 0] :>,  // PLL Coarse Frequency setup (DAC<=:$i:>)
+       30'h<=: [set_pll_crs2 [expr {$i+$dac_start}] $ipType] :>,  // PLL Coarse Frequency setup (DAC<=:$i:>)
+       30'h<=: [set_pll_vreg [expr {$i+$dac_start}] $ipType] :>,  // PLL Voltage Regulator setup (DAC<=:$i:>)
+<:     } elseif {$ipType > 1} { :>
+       30'h<=: [set_pll_divider $outdiv [expr {$i+$dac_start}] $clkSrc 0 $dac_start] :>,  // PLL Output Divide (DAC<=:$i:>)
+<:     } :>
+<:     if {$ipType < 2} { :>
+       30'h<=: [set_clock_divide_device_rom $outclkdiv 0001 [expr {$i+$dac_start}]] :>,  // CLK_DIV (DAC<=:$i:>)
+<:     } else { :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 0 settings] :>
+<:       set dac_mode0  [dict get $slice_conf dac_mode] :>
+<:       set dac_en0    [dict get $slice_conf on] :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 1 settings] :>
+<:       set dac_mode1  [dict get $slice_conf dac_mode] :>
+<:       set dac_en1    [dict get $slice_conf on] :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 2 settings] :>
+<:       set dac_mode2  [dict get $slice_conf dac_mode] :>
+<:       set dac_en2    [dict get $slice_conf on] :>
+<:       set slice_conf [dict get $dac_slice_data_for_tile_config dac $i slice 3 settings] :>
+<:       set dac_mode3  [dict get $slice_conf dac_mode] :>
+<:       set dac_en3    [dict get $slice_conf on] :>
+<:       if {($dac_mode0 == 0 && $dac_en0) || ($dac_mode1 == 0 && $dac_en1) || ($dac_mode2 == 0 && $dac_en2) || ($dac_mode3 == 0 && $dac_en3) } { :>
+       30'h<=: [set_clock_divide_device_rom $outclkdiv 0001 [expr {$i+$dac_start}]] :>,  // CLK_DIV (DAC<=:$i:>)
+<:       } else { :>
+       30'h<=: [set_clock_divide_device_rom $outclkdiv 0010 [expr {$i+$dac_start}]] :>,  // CLK_DIV (DAC<=:$i:>)
+<:       } :>
+<:     } :>
+       30'h<=: [set_sysref_dist_ctrl [expr {$i+$dac_start}] $dac_tiles $dac_start $is_rf4p] :>,  // SYSREF Distribution (DAC<=:$i:>)
+       30'h<=: [set_hscom_pwr_mask $pll_en $clk_detec $ipType $clkSrc $outdiv 0 [expr {$i+$dac_start}]] :>,  // HSCOM_PWR_MASK (DAC<=:$i:>)
+<:     if {$ipType > 1} { :>
+       30'h<=: [set_clk_detect_ctrl0 1 [expr {$i+$dac_start}]] :>,  // CLOCK_DETECT_CTRL0 (DAC<=:$i:>)
+       30'h<=: [set_clk_detect_ctrl1 1 $sliceSum $dig_clk_freq 0 [expr {$i+$dac_start}]] :>,  // CLOCK_DETECT_CTRL1 (DAC<=:$i:>)
+<:     } :>
+<:     for { set j 0 } { $j <= 3 } { incr j } { :>
+<:       set conf [dict get $dac_slice_data_for_tile_config dac $i slice $j settings] :>
+<:       set en [dict get $conf on] :>
+<:       set Data_Width [dict get $conf Data_Width] :>
+<:       set decim [dict get $conf decim] :>
+<:       set data [dict get $conf data] :>
+<:       set mixer_type [dict get $conf mixer_type] :>
+<:       set mixer [dict get $conf mixer] :>
+<:       set neg_quad [dict get $conf neg_quad] :>
+<:       set nco_fcw [dict get $conf nco_fcw] :>
+<:       set nco_phase_offset [dict get $conf nco_phase_offset] :>
+<:       set coarse_mixer_freq [dict get $conf coarse_mixer_freq] :>
+<:       set invsinc [dict get $conf invsinc] :>
+<:       set decoder_ctrl [dict get $conf decoder_ctrl] :>
+<:       set nyquist [dict get $conf nyquist] :>
+<:       set output_current [dict get $conf output_current] :>
+<:       set dac_mode [dict get $conf dac_mode] :>
+<:       set ll_mode [dict get $conf ll_mode] :>
+<:       set tdd_rts [dict get $conf tdd_rts] :>
+<:       if {$mixer_type != 3 || $en} { :>
+<:         if {$mixer_type != 3} { :>
+       30'h<=: [set_dac_fabric_rate $Data_Width $decim $data $mixer $dac_mode $ipType [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Data Width
+       30'h<=: [set_interpolation_control $mixer $decim [expr {$i+$dac_start}] $j $ipType] :>,  // DAC<=:$i:><=:$j:> Interpolation Control
+       30'h<=: [set_interpolation_data $mixer [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Interpolation Data
+<:           if {$mixer != 2 && !($mixer_type == 1 && $coarse_mixer_freq == 3)} { :>
+<:             if {$mixer_type == 1} { :>
+       30'h<=: [set_mixer_config0_dac $data $mixer $coarse_mixer_freq 0 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_dac $data $mixer $coarse_mixer_freq 0 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Mixer Config 1
+<:             } else { :>
+       30'h<=: [set_mixer_mode_dac $data $mixer $neg_quad [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Mixer Mode
+<:               if {$ipType == 3 && $freq_hopping} { :>
+       30'h<=: [set_nco_phase_mode_dac [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> NCO Phase Mode
+<:               } :>
+       30'h<=: [set_nco_frequency $nco_fcw 0 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> NCO Frequency Word 0
+       30'h<=: [set_nco_frequency $nco_fcw 1 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> NCO Frequency Word 1
+       30'h<=: [set_nco_frequency $nco_fcw 2 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> NCO Frequency Word 2
+       30'h<=: [set_nco_phase0 $nco_phase_offset [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> NCO Phase Offest Word 0
+       30'h<=: [set_nco_phase1 $nco_phase_offset [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> NCO Phase Offest Word 1
+<:             } :>
+<:           } elseif {$mixer == 2} { :>
+       30'h<=: [set_mixer_config0_dac $data $mixer $coarse_mixer_freq 1 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Mixer Config 0
+       30'h<=: [set_mixer_config1_dac $data $mixer $coarse_mixer_freq 1 [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Mixer Config 1
+<:           } :>
+<:         } :>
+       30'h<=: [set_invsinc $invsinc $nyquist $ipType [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Inv Sinc Filter
+       30'h<=: [set_multiband_config $data $mixer [expr {$i+$dac_start}] $j $band $sliceTotal] :>,  // DAC<=:$i:><=:$j:> Multiband Config
+<:         if {$j == 0 && $mixer == 1 && $sliceTotal == 2 && $band == 0} { :>
+       30'h<=: [set_multiband_config 1 1 [expr {$i+$dac_start}] [expr {$j+1}] $band $sliceTotal] :>,  // DAC<=:$i:><=:[expr {$j+1}]:> Multiband Config
+<:         } :>
+       30'h<=: [set_decoder_control $decoder_ctrl $ipType [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Decoder Control
+       30'h<=: [set_decoder_clk_enable $decoder_ctrl [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> Decoder Clock Enable
+<:         if {$en} { :>
+       30'h<=: [set_dac_mc_config0 $nyquist $dac_vop_mode $vop_code $dac_coupling $ipType $silicon_revision [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> MC_CONFIG0
+       30'h<=: [set_dac_mc_config2 $output_current $dac_vop_mode $vop_code $dac_coupling $ipType $silicon_revision [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> MC_CONFIG2
+       30'h<=: [set_dac_mc_config3 $output_current $dac_vop_mode $vop_code $dac_coupling $ipType $silicon_revision [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> MC_CONFIG3
+<:           if {$ipType > 1} { :>
+       30'h<=: [set_vop_ctrl $dac_vop_mode $silicon_revision [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> VOP_CTRL
+<:           } :>
+<:         } :>
+<:         if {$ipType > 1} { :>
+       30'h<=: [set_datapath $dac_mode $ll_mode [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> DATAPATH
+       30'h<=: [set_dac_fifo_start $decim [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> FIFO_START
+<:           if {$tdd_rts != 0} { :>
+       30'h<=: [set_dac_tdd_mode [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> TDD_MODE
+<:           } :>
+<:         } :>
+       30'h<=: [set_dac_fabric_debug $decim $data $mixer $dac_mode $Data_Width $ipType [expr {$i+$dac_start}] $j] :>,  // DAC<=:$i:><=:$j:> FABRIC_DEBUG
+<:       } :>
+<:     } :>
+<:   } else { :>
+<: #RF_PLL_v04 begin by_tzhang,add BIAS && LDO en :>
+       30'h<=: [set_bias_and_ldo_en "bias" [expr {$i+$dac_start}]] :>,  // avcc_alg LDO's en ictrl (DAC<=:$i:>)
+       30'h<=: [set_bias_and_ldo_en "ldo" [expr {$i+$dac_start}]] :>,   // pll_vcoldo's en (DAC<=:$i:>)
+<: #RF_PLL_v04 end by_tzhang :>
+       30'h<=: [set_sysref_dist_ctrl [expr {$i+$dac_start}] $dac_tiles $dac_start $is_rf4p] :>,  // SYSREF Distribution (DAC<=:$i:>)
+<:     if {$ipType > 1 && $clkSrc != [expr {$i+$dac_start}]} { :>
+       30'h<=: [set_clk_distr_ctrl 0 [expr {$i+$dac_start}] $clkSrc $clkDist $clkNetworkRegs [expr {round($outdiv)}] $dac_start 0 0 0 0 0] :>,  // Clock Distribution Control (DAC<=:$i:>)
+<:     } :>
+<:   } :>
+<: } :>
+       30'h00000000};
+
+    //-------------------------------------------------------------------------
+    // Output the tile number, address and data for the DRP writes
+    // depending on the data_index input
+    //-------------------------------------------------------------------------
+    always @(posedge aux_clk)
+    begin
+      data <= data_array[data_index];
+    end
+
+    assign data_out = data[15:0];
+    assign addr_out = data[26:16];
+    assign tile_out = data[29:27];
+
+endmodule

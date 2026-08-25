@@ -1,0 +1,45 @@
+<#: ttcl/variables.ttcl :>
+<: if {$ipType < 2} { :>
+<: ttcl_return :>
+<: } :>
+<: setFileName [ttcl_string_concat $CompName "_clk_detection"] :>
+<: setFileExtension ".v" :>
+<: set c_dir_name "synth" :>
+<: setOutputDirectory $c_dir_name :>
+//----------------------------------------------------------------------------
+// Title : Clock Detection Module
+// Project : UltraScale+ RF Data Converter
+//----------------------------------------------------------------------------
+//
+<#: ttcl/disclaimer_hash.ttcl :>
+
+`timescale 1ns / 1ps
+`define DLY #1
+
+//***********************************Entity Declaration************************
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=: CompName :>_clk_detection (
+<: for { set i 224 } { $i <= 231 } { incr i } { :>
+  input         tile<=:$i:>_clk_ok,
+  input         tile<=:$i:>_dist_ok,
+<: } :>
+  input  [15:0] clk_detect,
+  output        clk_ok
+);
+
+<: for { set i 224 } { $i <= 231 } { incr i } { :>
+  wire clk<=:$i:>_ok_i;
+  wire clk<=:$i:>_dist_i;
+<: } :>
+
+<: set j 0:>
+<: for { set i 224 } { $i <= 231 } { incr i } { :>
+  assign clk<=:$i:>_ok_i   = tile<=:$i:>_clk_ok | !clk_detect[<=:$j:>];
+  assign clk<=:$i:>_dist_i = tile<=:$i:>_dist_ok | !clk_detect[<=:[expr $j+1]:>];
+
+<: incr j 2:>
+<: } :>
+  assign clk_ok = clk224_ok_i & clk224_dist_i & clk225_ok_i & clk225_dist_i & clk226_ok_i & clk226_dist_i & clk227_ok_i & clk227_dist_i &
+                  clk228_ok_i & clk228_dist_i & clk229_ok_i & clk229_dist_i & clk230_ok_i & clk230_dist_i & clk231_ok_i & clk231_dist_i;
+
+endmodule

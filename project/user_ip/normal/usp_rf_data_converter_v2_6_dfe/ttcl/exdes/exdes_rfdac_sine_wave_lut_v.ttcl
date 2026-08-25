@@ -1,0 +1,76 @@
+<#: ttcl/variables.ttcl :>
+<#: ttcl/data/var_map.ttcl :>
+<!: tcl/ams_clock_cal.tcl :>
+<: if { [llength [return_enabled_dacAnaPort_list]] == 0 } { :>
+<: ttcl_return :>
+<: } :>
+<: if {$use_bram == 0} { :>
+<: setFileName "${CompName}_exdes_rfdac_sine_wave_lut" :>
+<: } else { :>
+<: setFileName "${CompName}_demo_tb_rfdac_sine_wave_lut" :>
+<: } :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".v" :>
+<:;##########################################################################:>
+<: dict set cfg bitWidth   16  :>
+<: dict set cfg lutEntries 128 :>
+<: dict set cfg freqOutMhz 50.0 :>
+<: dict set cfg clkRateMhz 50.0 :>
+<: dict set cfg modName    [getFileName] :>
+<:;##########################################################################:>
+<: dict set cfg lutPrefix  "sine_lut" :>
+<: dict set cfg addrWidth  [expr int(ceil(log([dict get $cfg lutEntries])/log(2)))] :>
+<:;##########################################################################:>
+<: proc genSineLut { freqInMhz clkRateInMhz lutEntries bitWidth lutPrefix twosComp } { :>
+<:   set revVal "// Freq=${freqInMhz}MHz,  LUT Entries=${lutEntries}, Bitwidth=${bitWidth}, TwosComplement=${twosComp}\n" :>
+<:   for { set i 1 } {$i <= $lutEntries} { incr i } { :>
+<:     set signed [expr (pow(2,($bitWidth - 1)) * sin (2 * 3.14 * ($clkRateInMhz/$freqInMhz) * $i/$lutEntries) )] :>
+<:     # Use floor as we always need to round down to avoid bit overflow :>
+<:     # Round delivers an integer :>
+<:     if { $twosComp } { :>
+<:       set offset [expr round( floor($signed + 0))] :>
+<:     } else { :>
+<:       set offset [expr round( floor($signed + pow(2,($bitWidth - 1))))] :>
+<:     }:>
+<:     set offset [expr round($offset) & round(pow(2,($bitWidth)) - 1)];# Force a cleanup :>
+<:     append revVal "assign [getSineLutName $lutEntries $bitWidth $lutPrefix]\[[format %-4d [expr $i - 1]]\] = " :>
+<:     append revVal "$bitWidth'h[format %-8s [format %x $offset]]; " :>
+<:     append revVal "// offset dec = [format %6d $offset] signed = [format %04f $signed]\n" :>
+<:   } :>
+<:   return $revVal :>
+<: } :>
+<: proc getSineLutName { lutEntries bitWidth lutPrefix } { :>
+<:   return "${lutPrefix}${lutEntries}_${bitWidth}bit"; :>
+<: } :>
+<:;##########################################################################:>
+<: dict set cfg lutName [ getSineLutName [dict get $cfg lutEntries] [dict get $cfg bitWidth] [dict get $cfg lutPrefix] ] :>
+<:;##########################################################################:>
+<#: ttcl/disclaimer_hash.ttcl :>
+`timescale 1ps / 1ps
+module <=:[dict get $cfg modName]:> #(
+
+   parameter bitwidth       = <=:[dict get $cfg bitWidth ]:>,
+   parameter addresswidth   = <=:[dict get $cfg addrWidth]:>
+
+   ) (
+
+   output wire [bitwidth-1:0]     sine_value,
+   input  wire [addresswidth-1:0] address
+
+);
+
+// array
+wire [<=: [expr [  dict get $cfg bitWidth ] -1] :>:0] <=: [  dict get $cfg lutName ] :>[0:<=: [  expr [dict get $cfg lutEntries] -1 ] :>];
+
+// -----------------------------------------------------------------------------
+// Sine wave LUT
+// -----------------------------------------------------------------------------
+<=: [  genSineLut [dict get $cfg freqOutMhz] [dict get $cfg clkRateMhz] [dict get $cfg lutEntries]  [dict get $cfg bitWidth]  [dict get $cfg lutPrefix] 1 ] :>
+
+// -----------------------------------------------------------------------------
+// Assign the output
+// -----------------------------------------------------------------------------
+assign sine_value = <=: [  dict get $cfg lutName ] :>[address];
+
+endmodule
+

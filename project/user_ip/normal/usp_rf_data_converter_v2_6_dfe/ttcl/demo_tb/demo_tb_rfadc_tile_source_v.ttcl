@@ -1,0 +1,767 @@
+<#: ttcl/data/var_map.ttcl :>
+<: setFileName "${CompName}_demo_tb_rfadc_tile_source" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".sv" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+`timescale 1ps / 1ps
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+
+import demo_tb_rfdac_utils_pkg::*;
+<: } :>
+
+//`define EXCLUDE_SINE_WAVE_LUTS
+
+`define DGTYPE_TRGL     0
+`define DGTYPE_RAMPUP   1
+`define DGTYPE_RAMPDOWN 2
+`define DGTYPE_SINE0    3
+`define DGTYPE_SQR      6
+
+// ----------------------------------------------------------------------------
+// Non synthesiseable real data generator
+// ----------------------------------------------------------------------------
+module <=:[getFileName]:> #(
+  parameter  p_useable_width     = 12,
+  parameter  p_data_inc_val_init = 1,
+  parameter  p_data_type_width   = 3
+) (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+                                                                                    input  tile_cfg_t                   tile_cfg             , //
+
+<: } :>
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_0 enable"    *) input  wire                         s0_enable            , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_0 dg_inc_i"  *) input  wire   [p_useable_width-1:0] s0_inc               , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_0 dg_type"   *) input  wire [p_data_type_width-1:0] s0_type              , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_0 dg_init"   *) input  wire   [p_useable_width-1:0] s0_init              , //
+                                                                                    input  wire                  [31:0] s0_scaling_factor    , //
+                                                                                    input  wire                  [31:0] s0_offset            , //
+                                                                                    input  wire                  [31:0] s0_clk_phase_hl      , //
+                                                                                    input  wire                  [15:0] s0_div               , //
+                                                                                    output wire                  [63:0] vout_0_p             , //
+                                                                                    output wire                  [63:0] vout_0_n             , //
+
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_1 enable"    *) input  wire                         s1_enable            , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_1 dg_inc_i"  *) input  wire   [p_useable_width-1:0] s1_inc               , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_1 dg_type"   *) input  wire [p_data_type_width-1:0] s1_type              , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_1 dg_init"   *) input  wire   [p_useable_width-1:0] s1_init              , //
+                                                                                    input  wire                  [31:0] s1_scaling_factor    , //
+                                                                                    input  wire                  [31:0] s1_offset            , //
+                                                                                    input  wire                  [31:0] s1_clk_phase_hl      , //
+                                                                                    input  wire                  [15:0] s1_div               , //
+                                                                                    output wire                  [63:0] vout_1_p             , //
+                                                                                    output wire                  [63:0] vout_1_n             , //
+
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_2 enable"    *) input  wire                         s2_enable            , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_2 dg_inc_i"  *) input  wire   [p_useable_width-1:0] s2_inc               , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_2 dg_type"   *) input  wire [p_data_type_width-1:0] s2_type              , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_2 dg_init"   *) input  wire   [p_useable_width-1:0] s2_init              , //
+                                                                                    input  wire                  [31:0] s2_scaling_factor    , //
+                                                                                    input  wire                  [31:0] s2_offset            , //
+                                                                                    input  wire                  [31:0] s2_clk_phase_hl      , //
+                                                                                    input  wire                  [15:0] s2_div               , //
+                                                                                    output wire                  [63:0] vout_2_p             , //
+                                                                                    output wire                  [63:0] vout_2_n             , //
+
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_3 enable"    *) input  wire                         s3_enable            , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_3 dg_inc_i"  *) input  wire   [p_useable_width-1:0] s3_inc               , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_3 dg_type"   *) input  wire [p_data_type_width-1:0] s3_type              , //
+  (* X_INTERFACE_INFO = "xilinx.com:user:hsams_data_gen:1.0 ds_tile_3 dg_init"   *) input  wire   [p_useable_width-1:0] s3_init              , //
+                                                                                    input  wire                  [31:0] s3_scaling_factor    , //
+                                                                                    input  wire                  [31:0] s3_offset            , //
+                                                                                    input  wire                  [31:0] s3_clk_phase_hl      , //
+                                                                                    input  wire                  [15:0] s3_div               , //
+                                                                                    output wire                  [63:0] vout_3_p             , //
+                                                                                    output wire                  [63:0] vout_3_n             , //
+
+  output wire           status  // 
+  );
+
+// ----------------------------------------------------------------------------
+// Internal signals
+// ----------------------------------------------------------------------------
+wire                         s0_status;
+wire                         s1_status;
+wire                         s2_status;
+wire                         s3_status;
+ 
+ // -----------------------------------------------------------------------------
+// Parameters for V full scale & common mode voltage
+// -----------------------------------------------------------------------------
+<: if {$ipType > 1} { :>
+parameter VCM = 0.70;           // adjust to match fe/ch switch common mode attenuation
+<:   if {$silicon_revision == 0} { :>
+parameter FS  = 1.12;           // p to p
+<:   } else { :>
+parameter FS  = 1.00;           // p to p
+<:   } :>
+<: } else { :>
+parameter VCM = 1.27;           // adjust to match fe/ch switch common mode attenuation
+parameter FS  = 1.12;           // p to p
+<: } :>
+parameter LSB = 0.0000732421;   // lsb size
+
+parameter diff_range   = FS;                   // 
+parameter bits         = 12;                   // Modelled Bits in use                
+parameter in_scale_lsb = diff_range/(2**bits); // LSB                
+parameter bit_width_d2 = (2**bits)/2;          // half bits range
+
+// -----------------------------------------------------------------------------
+// Variables
+// -----------------------------------------------------------------------------
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+reg  [3:0][p_useable_width-1:0] samp;
+<: } else { :>
+wire [3:0][p_useable_width-1:0] samp;
+<: } :>
+reg  [3:0][p_useable_width+1:0] samp_comb;
+wire [3:0][p_useable_width-1:0] i_samp;
+wire [3:0][p_useable_width-1:0] q_samp;
+real                            f64_VIN_N_scaled[3:0];
+real                            f64_VIN_P_scaled[3:0];
+integer                         sequence_counter[3:0];
+real                            sequence_counter_asreal[3:0];
+
+genvar i;
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+
+// Assign the outputs depending on the mixer type and multi-band mode
+always @(*) begin
+  // Slices 0 and 1
+  if (tile_cfg.slice_cfg_setups[0].is_4g == 0) begin
+    // 2GSPS
+    if (tile_cfg.multiband == 0 || tile_cfg.multiband == 2) begin // Single band
+      samp_comb[0] = i_samp[0];
+      if (tile_cfg.slice_cfg_setups[0].mixer == 1) begin
+        samp_comb[1] = q_samp[0];
+      end
+      else begin
+        samp_comb[1] = i_samp[1];
+      end
+      samp[0] = samp_comb[0][p_useable_width-1:0];
+      samp[1] = samp_comb[1][p_useable_width-1:0];
+    end
+    else if (tile_cfg.multiband == 1 || tile_cfg.multiband == 3) begin // 2x Multi-band
+      samp_comb[0] = i_samp[0] + i_samp[1];
+      if (tile_cfg.slice_cfg_setups[0].mixer == 1) begin
+        samp_comb[1] = q_samp[0] + q_samp[1];
+      end
+      else begin
+        samp_comb[1] = 'd0; // Not used
+      end
+      samp[0] = samp_comb[0][p_useable_width:1];
+      samp[1] = samp_comb[1][p_useable_width:1];
+    end
+    else begin // x4 Multi-band
+      samp_comb[0] = i_samp[0] +
+                     i_samp[1] +
+                     i_samp[2] +
+                     i_samp[3];
+      if (tile_cfg.slice_cfg_setups[0].mixer == 1) begin
+        samp_comb[1] = q_samp[0] +
+                       q_samp[1] +
+                       q_samp[2] +
+                       q_samp[3];
+      end
+      else begin
+        samp_comb[1] = 'd0; // Not used
+      end
+      samp[0] = samp_comb[0][p_useable_width+1:2];
+      samp[1] = samp_comb[1][p_useable_width+1:2];
+    end
+  end
+  else begin
+    // 4GSPS
+    if (tile_cfg.multiband == 0 || tile_cfg.multiband == 2 || tile_cfg.multiband == 4) begin // Single band
+      samp_comb[0] = i_samp[0];
+      samp[0] = samp_comb[0][p_useable_width-1:0];
+    end
+    else begin // 2x Multi-band
+      samp_comb[0] = i_samp[0] + i_samp[2];
+      samp[0] = samp_comb[0][p_useable_width:1];
+    end
+    samp_comb[1] = 'd0; // Not used
+    samp[1] = samp_comb[1][p_useable_width-1:0];
+  end
+  
+  // Slices 2 and 3
+  if (tile_cfg.slice_cfg_setups[0].is_4g == 0) begin
+    // 2GSPS
+    if (tile_cfg.multiband == 0 || tile_cfg.multiband == 1) begin // Single band
+      samp_comb[2] = i_samp[2];
+      if (tile_cfg.slice_cfg_setups[2].mixer == 1) begin
+        samp_comb[3] = q_samp[2];
+      end
+      else begin
+        samp_comb[3] = i_samp[3];
+      end
+      samp[2] = samp_comb[2][p_useable_width-1:0];
+      samp[3] = samp_comb[3][p_useable_width-1:0];
+    end
+    else if (tile_cfg.multiband == 2 || tile_cfg.multiband == 3) begin // 2x Multi-band
+      samp_comb[2] = i_samp[2] + i_samp[3];
+      if (tile_cfg.slice_cfg_setups[2].mixer == 1) begin
+        samp_comb[3] = q_samp[2] + q_samp[3];
+      end
+      else begin
+        samp_comb[3] = 'd0; // Not used
+      end
+      samp[2] = samp_comb[2][p_useable_width:1];
+      samp[3] = samp_comb[3][p_useable_width:1];
+    end
+    else begin // x4 Multi-band
+      samp_comb[2] = 'd0; // Not used
+      samp_comb[3] = 'd0; // Not used
+      samp[2] = samp_comb[2][p_useable_width-1:0];
+      samp[3] = samp_comb[3][p_useable_width-1:0];
+    end
+  end
+  else begin
+    // 4GSPS
+    if (tile_cfg.multiband == 0) begin // Single band
+      if (tile_cfg.slice_cfg_setups[2].mixer == 1) begin
+        samp_comb[2] = q_samp[0];
+      end
+      else begin
+        samp_comb[2] = i_samp[2];
+      end
+      samp[2] = samp_comb[2][p_useable_width-1:0];
+    end
+    else begin // 2x Multi-band
+      if (tile_cfg.slice_cfg_setups[2].mixer == 1) begin
+        samp_comb[2] = q_samp[0] + q_samp[2];
+      end
+      else begin
+        samp_comb[2] = 'd0; // Not used
+      end
+      samp[2] = samp_comb[2][p_useable_width:1];
+    end
+    samp_comb[3] = 'd0; // Not used
+    samp[3] = samp_comb[3][p_useable_width-1:0];
+  end
+end
+<: } :>
+
+generate
+for (i = 0; i < 4; i = i + 1) begin
+  // Convert out reals, keep this verbose for debug
+  always @(*) begin
+     // Scale the value to an integer acceptable code range
+     sequence_counter[i] = samp[i];
+  `ifdef MAKE_RAMPS_POS_ONLY_IN_DEMO_TB
+     sequence_counter_asreal[i] = ((sequence_counter[i] - 0)            * (in_scale_lsb/2));
+  `else
+     // Scale to 90% of range as dither can cause ringing with a full range triangle wave
+     // used in the demo_tb to verify basic function.
+     sequence_counter_asreal[i] = ((sequence_counter[i] - bit_width_d2) * in_scale_lsb) * 0.9;
+  `endif
+     f64_VIN_P_scaled[i] = VCM + (sequence_counter_asreal[i]/2);
+     f64_VIN_N_scaled[i] = VCM - (sequence_counter_asreal[i]/2);
+  end
+end
+endgenerate
+
+// Assign outputs
+assign vout_0_p = $realtobits(f64_VIN_P_scaled[0]);
+assign vout_0_n = $realtobits(f64_VIN_N_scaled[0]);
+assign vout_1_p = $realtobits(f64_VIN_P_scaled[1]);
+assign vout_1_n = $realtobits(f64_VIN_N_scaled[1]);
+assign vout_2_p = $realtobits(f64_VIN_P_scaled[2]);
+assign vout_2_n = $realtobits(f64_VIN_N_scaled[2]);
+assign vout_3_p = $realtobits(f64_VIN_P_scaled[3]);
+assign vout_3_n = $realtobits(f64_VIN_N_scaled[3]);
+
+// ----------------------------------------------------------------------------
+// Status flag
+// ----------------------------------------------------------------------------
+assign status = s0_status|s1_status|s2_status|s3_status;
+
+// ----------------------------------------------------------------------------
+// Tile slices
+// ----------------------------------------------------------------------------
+      <=: CompName :>_adc_src_slice #(
+      .p_data_inc_val_init(p_data_inc_val_init),
+      .p_data_type_width  (p_data_type_width  ),
+      .p_useable_width    (p_useable_width    ),
+      .p_slice_number     (0                  )
+      ) ds_slice_0_1 (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .tile_cfg       (tile_cfg              ),
+<: } :>
+         .clk_high       (s0_clk_phase_hl[31:16]),
+         .clk_low        (s0_clk_phase_hl[15:0] ),
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .samp           (                      ),
+<: } else { :>
+         .samp           (samp[0]               ),
+<: } :>
+         .i_samp         (i_samp[0]             ),
+         .q_samp         (q_samp[0]             ),
+         .enable         (s0_enable             ),
+         .inc            (s0_inc                ),
+         .div            (s0_div                ),
+         .slice_type     (s0_type               ),
+         .init           (s0_init               ),
+         .status         (s0_status             )
+      );
+      <=: CompName :>_adc_src_slice #(
+      .p_data_inc_val_init(p_data_inc_val_init),
+      .p_data_type_width  (p_data_type_width  ),
+      .p_useable_width    (p_useable_width    ),
+      .p_slice_number     (1                  )
+      ) ds_slice_1_1 (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .tile_cfg       (tile_cfg              ),
+<: } :>
+         .clk_high       (s1_clk_phase_hl[31:16]),
+         .clk_low        (s1_clk_phase_hl[15:0] ),
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .samp           (                      ),
+<: } else { :>
+         .samp           (samp[1]               ),
+<: } :>
+         .i_samp         (i_samp[1]             ),
+         .q_samp         (q_samp[1]             ),
+         .enable         (s1_enable             ),
+         .inc            (s1_inc                ),
+         .div            (s1_div                ),
+         .slice_type     (s1_type               ),
+         .init           (s1_init               ),
+         .status         (s1_status             )
+      );
+      <=: CompName :>_adc_src_slice #(
+      .p_data_inc_val_init(p_data_inc_val_init),
+      .p_data_type_width  (p_data_type_width  ),
+      .p_useable_width    (p_useable_width    ),
+      .p_slice_number     (2                  )
+      ) ds_slice_2_1 (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .tile_cfg       (tile_cfg              ),
+<: } :>
+         .clk_high       (s2_clk_phase_hl[31:16]),
+         .clk_low        (s2_clk_phase_hl[15:0] ),
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .samp           (                      ),
+<: } else { :>
+         .samp           (samp[2]               ),
+<: } :>
+         .i_samp         (i_samp[2]             ),
+         .q_samp         (q_samp[2]             ),
+         .enable         (s2_enable             ),
+         .inc            (s2_inc                ),
+         .div            (s2_div                ),
+         .slice_type     (s2_type               ),
+         .init           (s2_init               ),
+         .status         (s2_status             )
+      );
+      <=: CompName :>_adc_src_slice #(
+      .p_data_inc_val_init(p_data_inc_val_init),
+      .p_data_type_width  (p_data_type_width  ),
+      .p_useable_width    (p_useable_width    ),
+      .p_slice_number     (3                  )
+      ) ds_slice_3_1 (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .tile_cfg       (tile_cfg              ),
+<: } :>
+         .clk_high       (s3_clk_phase_hl[31:16]),
+         .clk_low        (s3_clk_phase_hl[15:0] ),
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+         .samp           (                      ),
+<: } else { :>
+         .samp           (samp[3]               ),
+<: } :>
+         .i_samp         (i_samp[3]             ),
+         .q_samp         (q_samp[3]             ),
+         .enable         (s3_enable             ),
+         .inc            (s3_inc                ),
+         .div            (s3_div                ),
+         .slice_type     (s3_type               ),
+         .init           (s3_init               ),
+         .status         (s3_status             )
+      );
+
+endmodule
+
+// ----------------------------------------------------------------------------
+// Data sink slice block
+// ----------------------------------------------------------------------------
+module <=: CompName :>_adc_src_slice #(
+  parameter  p_useable_width     = 12,
+  parameter  p_data_inc_val_init = 1,
+  parameter  p_data_type_width   = 3,
+  parameter  p_slice_number      = 0
+) (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+  input  tile_cfg_t                    tile_cfg, 
+
+<: } :>
+  input  wire                   [15:0] clk_high       , //
+  input  wire                   [15:0] clk_low        , //
+  output  wire   [p_useable_width-1:0] samp           , //
+  output  wire   [p_useable_width-1:0] i_samp         , //
+  output  wire   [p_useable_width-1:0] q_samp         , // 
+
+  input  wire                          enable         , //
+  input  wire    [p_useable_width-1:0] inc            , //
+  input  wire                   [15:0] div            , //
+  input  wire  [p_data_type_width-1:0] slice_type     , //
+  input  wire    [p_useable_width-1:0] init           , //
+  output wire                          status           //
+  
+  );
+
+// ----------------------------------------------------------------------------
+// Variables
+// ----------------------------------------------------------------------------
+reg sample_clock=0;
+
+// ----------------------------------------------------------------------------
+// clock generation
+// ----------------------------------------------------------------------------
+always @(*)
+   while((clk_high != 16'd0) & (clk_low != 16'd0)) begin
+      sample_clock = 1;
+      #(clk_high);
+      sample_clock = 0;
+      #(clk_low);
+   end
+
+  <=: CompName :>_hsadc_data_source #(
+
+   .p_data_inc_val_init(p_data_inc_val_init),
+   .p_data_type_width  (p_data_type_width  ),
+   .p_useable_width    (p_useable_width    ),
+   .p_slice_number     (p_slice_number     )
+
+  ) hsadc_data_source_i(
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+  .tile_cfg        ( tile_cfg       ), // Tile configuration object
+
+<: } :>
+  .data_gen_type   ( slice_type     ), // input   wire [3:0]  
+  .data_gen_inc    ( inc            ), // input   wire [31:0] 
+  .data_gen_div    ( div            ), // input   wire [15:0] 
+  .update_clk      ( sample_clock   ), // input   wire        
+  .enable          ( enable         ), // input   wire
+
+  .samp            ( samp           ), // output  wire [p_useable_width-1:0]
+  .i_samp          ( i_samp         ), // output  wire [p_useable_width-1:0] 
+  .q_samp          ( q_samp         )  // output  wire [p_useable_width-1:0] 
+
+  );
+
+endmodule
+
+// ----------------------------------------------------------------------------
+// Generic data generator. Capable of ramps, sine and other waves.
+// Programmable increment
+// ----------------------------------------------------------------------------
+//`define MAKE_RAMPS_POS_ONLY_IN_DEMO_TB
+module <=: CompName :>_hsadc_data_source #(
+  parameter  p_useable_width     = 12,  //
+  parameter  p_data_inc_val_init = 1,   //
+  parameter  p_data_type_width   = 1,   //
+  parameter  p_slice_number      = 0    //
+) (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+ input   tile_cfg_t                     tile_cfg,  
+
+<: } :>
+ input   wire [p_data_type_width-1:0]   data_gen_type   , // 
+ input   wire [p_useable_width-1:0]     data_gen_inc    , // 
+ input   wire [15:0]                    data_gen_div    , //
+ input   wire                           update_clk      , // 
+ input   wire                           enable          , // 
+
+ output  wire [p_useable_width-1:0]     samp            , // 
+ output  wire [p_useable_width-1:0]     i_samp          , // 
+ output  wire [p_useable_width-1:0]     q_samp            // 
+
+);
+
+<=: CompName :>_adc_gen_cell #(
+
+   .p_data_inc_val_init(p_data_inc_val_init),
+   .p_data_type_width  (p_data_type_width  ),
+   .p_useable_width    (p_useable_width    ),
+   .p_slice_number     (p_slice_number     )
+
+  ) adc_gen_cell_i (
+
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+  .tile_cfg    (tile_cfg               ), //
+<: } :>
+  .enable      (enable                 ), // 
+  .clk         (update_clk             ), // 
+  .dg_inc      (data_gen_inc           ), // 
+  .dg_div      (data_gen_div           ), //
+  .dg_init     ({p_useable_width{1'd0}}), // 
+  .dg_type     (data_gen_type          ), // 
+  .dg_fast_i   (i_samp                 ), //
+  .dg_fast_q   (q_samp                 ),
+  .dg_out      (samp                   )  // 
+);
+
+endmodule
+
+
+// ----------------------------------------------------------------------------
+// Generic data generator. Capable of ramps, sine and other waves.
+// Programmable increment
+// ----------------------------------------------------------------------------
+module <=: CompName :>_adc_gen_cell #(
+  parameter  p_useable_width     = 12,             //
+  parameter  p_data_inc_val_init = 1,              //
+  parameter  p_data_type_width   = 1,              //
+  parameter  p_slice_number      = 0
+) (
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+
+  input  tile_cfg_t                     tile_cfg , //
+<: } :>
+
+  input  wire                           enable   , // 
+  input  wire                           clk      , // 
+  input  wire     [p_useable_width-1:0] dg_inc   , // 
+  input  wire                    [15:0] dg_div   , // 
+  input  wire     [p_useable_width-1:0] dg_init  , // 
+  input  wire   [p_data_type_width-1:0] dg_type  , // 
+
+  output reg      [p_useable_width-1:0] dg_out   , //
+  output wire     [p_useable_width-1:0] dg_fast_i,  
+  output wire     [p_useable_width-1:0] dg_fast_q
+  
+  );
+  
+// ----------------------------------------------------------------------------
+// local params
+// ----------------------------------------------------------------------------
+localparam zero_stuff = 0; // 0 for the real number generators
+  
+// ----------------------------------------------------------------------------
+// Variables
+// ----------------------------------------------------------------------------
+reg  [p_useable_width-1:0] counter      = 0;    //        
+reg  [p_useable_width-1:0] counter_fast = 0;    // 
+reg                        updown       = 1'd1; // 
+reg  [p_useable_width-1:0] dg_inc_int   = p_data_inc_val_init; // Reg for timing
+wire [p_useable_width-1:0] next_count; // 
+wire                       overflow;   // 
+wire [p_useable_width-1:0] sine_value; // 
+wire [p_useable_width:0]   inc_by;     // 
+wire [p_useable_width:0]   inc_by_inv; //
+wire                       neg_quad;   //
+reg                 [15:0] ce_count    = 0;//
+wire                       ce;         //
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+
+// Mixer
+wire [32:0] fm;       // mixer freq
+wire [33:0] fs;       // sample freq
+
+real  fmixer_incr_float                     = 0.0;
+real  fmixer_counter_float                  = 0.0;
+reg   [p_useable_width-1:0] fmixer_counter  = 0;
+<: } :>
+
+// ----------------------------------------------------------------------------
+// Counter 
+// ----------------------------------------------------------------------------
+assign inc_by     =  {1'd0,{dg_inc_int[p_useable_width-1:0]}};
+assign inc_by_inv = ~{1'd0,{dg_inc_int[p_useable_width-1:0]}} + {{p_useable_width{1'b0}}, 1'b1};
+assign {overflow, next_count} = {1'd0,{counter}} + (updown?inc_by:inc_by_inv);
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+
+// ----------------------------------------------------------------------------
+// Mixer settings
+// ----------------------------------------------------------------------------
+assign fm       = tile_cfg.slice_cfg_setups[p_slice_number].mixer_freq;
+assign fs       = tile_cfg.slice_cfg_setups[p_slice_number].fs;
+assign neg_quad = tile_cfg.slice_cfg_setups[p_slice_number].neg_quad;
+<: } else { :>
+assign neg_quad = 1'b0;
+<: } :>
+
+// ----------------------------------------------------------------------------
+// Clock enable generation
+// ----------------------------------------------------------------------------
+always @(posedge clk) begin
+  if(enable) begin
+    if (ce_count == dg_div-1) begin
+      ce_count <= 'd0;
+    end
+    else begin
+      ce_count <= ce_count + 1;
+    end
+  end
+end
+assign ce = (dg_div <= 'd1) ? 1'b1 : ((ce_count == dg_div-1) ? 1'b1 : 1'b0);
+
+// ----------------------------------------------------------------------------
+// RAMP generation
+// ----------------------------------------------------------------------------
+always @(posedge clk) begin
+   dg_inc_int <= dg_inc; // Data increment
+   if(enable && ce) begin
+      updown <= updown;  // Default maintain value when enabled.
+
+      // Counter load control. Assign sequence counter. May or may not change
+      // the state of updown. 
+      case (dg_type)
+      `DGTYPE_TRGL     : case({updown,overflow})
+                         2'b00 : begin counter <= next_count;              end
+                         2'b01 : begin counter <= counter; updown <= 1'd1; end
+                         2'b10 : begin counter <= next_count;              end
+                         2'b11 : begin counter <= counter; updown <= 1'd0; end
+                         endcase
+      `DGTYPE_RAMPUP   : begin counter <= next_count; updown <= 1'd1;   end
+      `DGTYPE_RAMPDOWN : begin counter <= next_count; updown <= 1'd0;   end
+      `DGTYPE_SINE0    : begin counter <= next_count; updown <= 1'd1;   end
+      `DGTYPE_SQR      : begin counter <= next_count; updown <= 1'd1;   end
+      default          : counter <= 0;
+      endcase
+    end
+
+    if(enable) begin
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+
+      // Calculate the address in the sine LUT for the mixed output
+      fmixer_incr_float <= ($itor(fm) / $itor(fs)) * 1024.0;
+      if (fmixer_counter_float + fmixer_incr_float < 1024) begin
+        fmixer_counter_float <= fmixer_counter_float + fmixer_incr_float;
+      end
+      else begin
+        fmixer_counter_float <= fmixer_counter_float + fmixer_incr_float - 1024.0;
+      end
+      fmixer_counter       <= counter - $rtoi(fmixer_counter_float);
+<: } else { :>
+
+      // Always increment, though only used to generate sine IQ LO
+      counter_fast         <= counter_fast + 'd16;
+<: } :>
+
+      // OUTPUT aselection control. SINE waves come from the LUT's with the
+      // counter used to address the LUT
+      // Zero stuff has been removed as there is no concept in an analog source
+      case (dg_type)
+      `DGTYPE_SINE0    : dg_out <= sine_value;
+      `DGTYPE_SQR      : if (counter[p_useable_width-1] == 0) begin
+                           dg_out <= {1'b0, {(p_useable_width-1){1'b0}}};  // max -ve ( = 0 )
+                           <: if { (($production_simulation & $CST_MASK_BIT_3) == $CST_MASK_BIT_3) } { :>
+                          // if (dg_out !== 0) begin// detect transission from max -> 0
+                          //   $display("%m MTS CHECK ADC SOURCE: DATA CHANGED AT ADC SOURCE, SET TO ZERO, NEG EDGE at time = %t \n", $time);
+                          //   $display("%m MTS CHECK ADC SOURCE: NEGEDGE OUTPUT at time = %t \n", $time);
+                          // end
+                           <: } :>
+                         end
+                         else begin
+                           dg_out <= {1'b1, {(p_useable_width-1){1'b1}}};  // max +ve ( = all 1's )
+                           <: if { (($production_simulation & $CST_MASK_BIT_3) == $CST_MASK_BIT_3) } { :>
+                           if (dg_out == 0) begin // detect transission from 0 -> max
+                             //$display("\n %m MTS CHECK ADC SOURCE: DATA CHANGED AT ADC SOURCE, SET TO MAX +VE, POS EDGE at time = %t ", $time);
+                             $display("%m MTS CHECK ADC SOURCE: POSEDGE OUTPUT at time = %t \n", $time);
+                           end  
+                           <: } :>
+                         end
+      default          : dg_out <= counter;
+      endcase 
+      
+   end else begin
+      // Default
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+      fmixer_counter <= dg_init[p_useable_width-1:0];
+<: } else { :>
+      counter_fast   <= dg_init[p_useable_width-1:0];
+<: } :>
+      counter        <= dg_init[p_useable_width-1:0];
+      dg_out         <= dg_init[p_useable_width-1:0];
+      updown         <= 1'd1;
+   end
+end
+
+// ----------------------------------------------------------------------------
+// Instance the SINE wave LUT
+// ----------------------------------------------------------------------------
+`ifdef EXCLUDE_SINE_WAVE_LUTS
+assign sine_value = 'd0;
+`else
+<=: CompName :>_demo_tb_rfadc_sine_wave_lut sine0_lut (
+   .sine_value     (sine_value         ), 
+   .address        (counter[9:0]       ),
+   .sine_value_i   (dg_fast_i          ),
+   .sine_value_q   (dg_fast_q          ),
+<: if { ((($production_simulation & $CST_MASK_BIT_2) == $CST_MASK_BIT_2) || ($tb_adc_fft == "true")) } { :>
+   .address_fast   (fmixer_counter[9:0]),
+<: } else { :>
+   .address_fast   (counter_fast[9:0]  ),
+<: } :>
+   .neg_quad       (neg_quad           )
+);
+`endif
+
+endmodule
+
+<:;##########################################################################:>
+<: dict set cfg bitWidth   12   :>
+<: dict set cfg lutEntries 1024  :>
+<: dict set cfg freqOutMhz 50.0 :>
+<: dict set cfg clkRateMhz 50.0 :>
+<:;##########################################################################:>
+<: dict set cfg lutPrefix  "sine_lut" :>
+<: dict set cfg addrWidth  [expr int(ceil(log([dict get $cfg lutEntries])/log(2)))] :>
+<:;##########################################################################:>
+<: proc genSineLut { freqInMhz clkRateInMhz lutEntries bitWidth lutPrefix twosComp } { :>
+<:   set revVal "// Freq=${freqInMhz}MHz,  LUT Entries=${lutEntries}, Bitwidth=${bitWidth}, TwosComplement=${twosComp}\n" :>
+<:   for { set i 1 } {$i <= $lutEntries} { incr i } { :>
+<:     set signed [expr (pow(2,($bitWidth - 1)) * sin (2 * 3.14 * ($clkRateInMhz/$freqInMhz) * $i/$lutEntries) )] :>
+<:     # Use floor as we always need to round down to avoid bit overflow :>
+<:     # Round delivers an integer :>
+<:     if { $twosComp } { :>
+<:       set offset [expr round( floor($signed + 0))] :>
+<:     } else { :>
+<:       set offset [expr round( floor($signed + pow(2,($bitWidth - 1))))] :>
+<:     }:>
+<:     set offset [expr round($offset) & round(pow(2,($bitWidth)) - 1)];# Force a cleanup :>
+<:     append revVal "assign [getSineLutName $lutEntries $bitWidth $lutPrefix][[expr $i - 1]] = " :>
+<:     append revVal "$bitWidth'h[format %-8s [format %x $offset]]; " :>
+<:     append revVal "// offset dec = [format %6d $offset] signed = [format %04f $signed]\n" :>
+<:   } :>
+<:   return $revVal :>
+<: } :>
+<: proc getSineLutName { lutEntries bitWidth lutPrefix } { :>
+<:   return "${lutPrefix}${lutEntries}_${bitWidth}bit"; :>
+<: } :>
+<:;##########################################################################:>
+<: dict set cfg lutName [ getSineLutName [dict get $cfg lutEntries] [dict get $cfg bitWidth] [dict get $cfg lutPrefix] ] :>
+<:;##########################################################################:>
+module <=: CompName :>_demo_tb_rfadc_sine_wave_lut #(
+
+   parameter bitwidth       = <=:[dict get $cfg bitWidth ]:>,
+   parameter addresswidth   = <=:[dict get $cfg addrWidth]:>
+
+   ) (
+
+   output wire [bitwidth-1:0]     sine_value   ,
+   input  wire [addresswidth-1:0] address      ,
+   output wire [bitwidth-1:0]     sine_value_i ,
+   output wire [bitwidth-1:0]     sine_value_q ,
+   input  wire [addresswidth-1:0] address_fast ,
+   input  wire                    neg_quad
+
+);
+
+// array
+wire [<=: [expr [  dict get $cfg bitWidth ] -1] :>:0] <=: [  dict get $cfg lutName ] :>[0:<=: [  expr [dict get $cfg lutEntries] - 1 ] :>];
+
+// -----------------------------------------------------------------------------
+// Sine wave LUT
+// -----------------------------------------------------------------------------
+<=: [  genSineLut [dict get $cfg freqOutMhz] [dict get $cfg clkRateMhz] [dict get $cfg lutEntries]  [dict get $cfg bitWidth]  [dict get $cfg lutPrefix] 0 ] :>
+
+// -----------------------------------------------------------------------------
+// Assign the output
+// -----------------------------------------------------------------------------
+assign sine_value   = <=: [  dict get $cfg lutName ] :>[address];
+assign sine_value_i = <=: [  dict get $cfg lutName ] :>[address_fast + <=:[dict get $cfg addrWidth]:>'d<=:[expr [dict get $cfg lutEntries] / 4 ] :>];
+assign sine_value_q = (neg_quad == 1'b0) ? <=: [  dict get $cfg lutName ] :>[address_fast] : <=: [  dict get $cfg lutName ] :>[address_fast + <=:[dict get $cfg addrWidth]:>'d<=:[expr [dict get $cfg lutEntries] / 2 ] :>] ;
+
+endmodule

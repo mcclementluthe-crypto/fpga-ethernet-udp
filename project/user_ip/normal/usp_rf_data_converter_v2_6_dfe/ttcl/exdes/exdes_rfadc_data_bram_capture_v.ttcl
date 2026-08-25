@@ -1,0 +1,421 @@
+<#: ttcl/data/var_map.ttcl :>
+<!: tcl/ams_clock_cal.tcl :>
+<#: ttcl/variables.ttcl :>
+<: if {($production_simulation == 0 && $active_adcs == 0) || $use_bram == 0} { :>
+<: ttcl_return :>
+<: } :>
+<: setFileName "${CompName}_exdes_rfadc_data_bram_capture" :>
+<: setOutputDirectory [ttcl_string_concat $CompName "/simulation/exdes"] :>
+<: setFileExtension ".v" :>
+<#: ttcl/disclaimer_hash.ttcl :>
+`timescale 1ps / 1ps
+
+<: set enabledDataPortList [return_enabled_adcData_list $adc_is4gsps] :>
+<: set enabledTileList [return_enabled_adc_tile_list] :>
+<: set firstAxisClock "" :>
+(* DowngradeIPIdentifiedWarnings="yes" *)
+module <=:[getFileName]:> #(
+  parameter  mem_size            = 131072, // memory size per channel in bits
+  parameter  axi_addr_top        = 18,     // top address of the AXI address bus
+  parameter  use_div2_clk_0      = 0,      // ADC0. Select for high fabric clock rates. Memory is doubled and run at half the speed
+  parameter  use_div2_clk_1      = 0,      // ADC1. Select for high fabric clock rates. Memory is doubled and run at half the speed
+  parameter  use_div2_clk_2      = 0,      // ADC2. Select for high fabric clock rates. Memory is doubled and run at half the speed
+  parameter  use_div2_clk_3      = 0       // ADC3. Select for high fabric clock rates. Memory is doubled and run at half the speed
+) (
+
+   // AXI-Lite Interface
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWADDR"  *) input  wire [axi_addr_top:0]  s_axi_awaddr   , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWVALID" *) input  wire                   s_axi_awvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi AWREADY" *) output wire                   s_axi_awready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WDATA"   *) input  wire           [31:0]  s_axi_wdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WVALID"  *) input  wire                   s_axi_wvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WREADY"  *) output wire                   s_axi_wready   , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi WSTRB"   *) input  wire            [3:0]  s_axi_wstrb    , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi BRESP"   *) output wire            [1:0]  s_axi_bresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi BVALID"  *) output wire                   s_axi_bvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi BREADY"  *) input  wire                   s_axi_bready   , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARADDR"  *) input  wire [axi_addr_top:0]  s_axi_araddr   , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARVALID" *) input  wire                   s_axi_arvalid  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi ARREADY" *) output wire                   s_axi_arready  , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RDATA"   *) output wire           [31:0]  s_axi_rdata    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RRESP"   *) output wire            [1:0]  s_axi_rresp    , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RVALID"  *) output wire                   s_axi_rvalid   , // 
+   (* X_INTERFACE_INFO = "xilinx.com:interface:aximm:1.0 s_axi RREADY"  *) input  wire                   s_axi_rready   ,  // 
+
+<: set tileIfList {} :>
+<: foreach enIf $enabledDataPortList { :>
+<: regexp "^([0-9]{1})([0-9]{1})" $enIf fullMatch tileMatch sliceMatch :>
+<: if { [dict exists $tileIfList $tileMatch] } { :>
+<:   if {$release_rf_analyzer == 1} { :>
+<:     dict set tileIfList $tileMatch "[dict get $tileIfList $tileMatch]:s${enIf}:m${enIf}"; :>
+<:   } else { :>
+<:     dict set tileIfList $tileMatch "[dict get $tileIfList $tileMatch]:s${enIf}"; :>
+<:   } :>
+<: } else { :>
+<:   if {$release_rf_analyzer == 1} { :>
+<:    dict set tileIfList $tileMatch "s${enIf}:m${enIf}"; :>
+<:   } else { :>
+<:    dict set tileIfList $tileMatch "s${enIf}"; :>
+<:   } :>
+<: } :>
+<:;# pdict $adc_slice_configs:>
+<: set axis_w [dict get $adc_slice_configs adc $enIf settings AxisWidth] :>
+
+   (* X_INTERFACE_INFO = "xilinx.com:interface:axis:1.0 s<=:${enIf}:> TDATA" *)       input  wire [<=:${axis_w}:>:0] s<=:${enIf}:>_tdata , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:axis:1.0 s<=:${enIf}:> TVALID", X_INTERFACE_MODE = "monitor" *)      input  wire         s<=:$enIf:>_tvalid, //
+<:   if {$release_rf_analyzer == 1} { :>
+
+   (* X_INTERFACE_INFO = "xilinx.com:interface:axis:1.0 m<=:${enIf}:> TDATA" *)       output wire [<=:${axis_w}:>:0] m<=:${enIf}:>_tdata , //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:axis:1.0 m<=:${enIf}:> TVALID" *)      output wire         m<=:$enIf:>_tvalid, //
+   (* X_INTERFACE_INFO = "xilinx.com:interface:axis:1.0 m<=:${enIf}:> TREADY" *)      input  wire         m<=:$enIf:>_tready, //
+<:   } :>
+<: } :>
+<: set clocks [return_enabled_clocks_list] :>
+<: foreach enIf $enabledTileList { :>
+   (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 s<=:$enIf:>_axis_clock CLK" *)
+<: set localClock "adc_$enIf" :>
+   (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF <=:[dict get $tileIfList $enIf]:>" *)
+   input  wire           s<=:$enIf:>_axis_clock, //
+   input  wire           s<=:$enIf:>_div2_axis_clock, //
+<:    if { $firstAxisClock == ""} { set firstAxisClock "s${enIf}_axis_clock" } :>
+<: } :>
+<:   if {$release_rf_analyzer == 1} { :>
+
+<:     foreach enIf $enabledTileList { :>
+   input  wire           hw_trigger_<=:$enIf:>, //
+   input  wire           hw_trigger_en_<=:$enIf:>, //
+
+<:     } :>
+<:   } :>
+
+   // AXI-Lite Clock/Reset. Be explicit with the IPI interface declarations
+   (* X_INTERFACE_INFO = "xilinx.com:signal:clock:1.0 s_axi_aclk CLK" *)
+   (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axi" *)
+   input  wire           s_axi_aclk   ,
+   (* X_INTERFACE_INFO = "xilinx.com:signal:reset:1.0 s_axi_aresetn RST" *)
+   (* X_INTERFACE_PARAMETER = "POLARITY ACTIVE_LOW" *)
+   input  wire           s_axi_aresetn
+  
+  );
+<:;# if there is no clock, default to the AXI.:>
+<: if { [llength $enabledDataPortList] == 0 } { :>
+<:   set firstAxisClock s_axi_aclk :>
+<: } :>
+
+//------------------------------------------------------------------------------
+// Function clog2 - returns the integer ceiling of the base 2 logarithm of x,
+//------------------------------------------------------------------------------
+function integer clog2;
+input [31:0] Depth;
+integer i;
+begin
+ i = Depth;     
+ for(clog2 = 0; i > 0; clog2 = clog2 + 1)
+   i = i >> 1;
+end
+endfunction
+
+//------------------------------------------------------------------------------
+// Function get_mem_width_in_samples - returns the output data width of the memory,
+//------------------------------------------------------------------------------
+function integer get_mem_width_in_samples;
+input [31:0] no_of_samples;
+input [31:0] memory_size;
+integer val;
+begin
+ if (memory_size > 131072) begin
+   val = 16;
+ end
+ else begin
+   if (no_of_samples <= 8) begin
+     val = 8;
+   end
+   else begin
+     val = 16;
+   end
+ end
+ get_mem_width_in_samples = val;
+end
+endfunction
+
+// RF Analyzer local parameters
+<: set number_of_channels 1 :>
+<: for {set t 0} {$t < [::dotd::dget cfg.NUM_ADC_TILES]} {incr t} { :>
+<:   for {set s 0} {$s < [::dotd::dget cfg.NUM_ADC_SLICE_PER_TILE]} {incr s} { :>
+<:     if { [ regexp "$t$s" $enabledDataPortList ] } { :>
+<:       set number_of_channels [expr {$number_of_channels + 1}] :>
+<:     } :>
+<:   } :>
+<: } :>
+localparam C_NUM_MEMORY_BLOCK = <=:$number_of_channels:>;
+localparam SELECT_MEM_WIDTH = clog2(C_NUM_MEMORY_BLOCK-1);
+localparam C_S_AXI_ADDR_WIDTH = clog2((mem_size/32)-1)+SELECT_MEM_WIDTH+2;
+localparam C_MEMORY_ADDR_WIDTH = clog2((mem_size/32)-1);
+localparam C_MEMORY_DATA_WITH = 32;
+
+localparam idle                         = 4'd0;
+localparam wait_for_start               = 4'd1;
+localparam wait_for_complete            = 4'd2;
+localparam wait_for_disable             = 4'd3;
+
+// ----------------------------------------------------------------------------
+// Variable declarations
+// ----------------------------------------------------------------------------
+wire        enable;
+wire [3:0]  tile_enable;
+wire        timeout_enable;
+wire [11:0] timeout_value;
+
+<: set numberOfPorts [llength $enabledDataPortList] :>
+<: foreach enIf $enabledDataPortList { :>
+
+wire             [clog2((mem_size/32)-1)-1:0] s<=:${enIf}:>_ds_addrb          ;//
+wire                                          s<=:${enIf}:>_ds_web            ;//
+wire                                          s<=:${enIf}:>_ds_enb            ;//
+wire                                   [31:0] s<=:${enIf}:>_ds_dinb           ;//
+wire                                   [31:0] s<=:${enIf}:>_ds_doutb          ;//
+wire                                   [31:0] s<=:${enIf}:>_ds_num_samples    ;//
+wire                                   [31:0] s<=:${enIf}:>_mem_stop          ;//
+wire                                          s<=:${enIf}:>_ds_enable_ram     ; //
+wire                                          s<=:${enIf}:>_ds_working        ; //
+wire                                          s<=:${enIf}:>_ds_working_i      ; //
+reg  [1:0]                                    s<=:${enIf}:>_working           ; //
+<: } :>
+wire                                          start_data;
+<: set tileNum 0 :>
+<: set previous_tileNum 4 :>
+<: foreach enIf $enabledDataPortList { :>
+<:   regexp "^([0-9]{1})([0-9]{1})" $enIf fullMatch tileMatch sliceMatch :>
+<:   set tileNum $tileMatch :>
+<:   set ll_mode [dict get $adc_slice_data_for_tile_config adc $tileMatch slice $sliceMatch settings ll_mode] :>
+<:   set dWidth [dict get $adc_slice_configs adc $enIf settings AxisWidth] :>
+<:   if {$tileNum != $previous_tileNum} { :>
+<:     set previous_tileNum $tileNum :>
+wire                                          tile_enable<=:$tileMatch:>_sync;
+<:   } :>
+reg                                           start_receive<=:$enIf:>_i;
+wire                                          start_receive<=:$enIf:>_sync;
+<:   if {$ll_mode == 1} { :>
+reg                                   [<=:${dWidth}:>:0]  s<=:$enIf:>_tdata_i;
+<:   } :>
+<: } :>
+<: set count 0:>
+<: set tileNum 0 :>
+<: set previous_tileNum 4 :>
+<: foreach enIf $enabledDataPortList { :>
+<: regexp "^([0-9]{1})([0-9]{1})" $enIf fullMatch tileMatch sliceMatch :>
+<:;# puts "$enIf --- $fullMatch --- $tileMatch --- $sliceMatch" :>
+<: set dWidth [dict get $adc_slice_configs adc $enIf settings AxisWidth] :>
+<: set pCons [expr ($dWidth + 1)>>4] :>
+<: set ll_mode [dict get $adc_slice_data_for_tile_config adc $tileMatch slice $sliceMatch settings ll_mode] :>
+<: set dither [dict get $adc_slice_data_for_tile_config adc $tileMatch slice $sliceMatch settings dither] :>
+
+// ----------------------------------------------------------------------------
+// Data generator tile <=:$tileMatch:>
+// ----------------------------------------------------------------------------
+assign s<=:$enIf:>_mem_stop = (s<=:$enIf:>_ds_num_samples / get_mem_width_in_samples(<=:${pCons}:>,mem_size)) - 1;
+
+<=: CompName :>_exdes_xpm_mem_ds  #( 
+  .wordWidth     (<=:[expr 16 * ${pCons}]:>),
+  .memWordWidth  (get_mem_width_in_samples(<=:${pCons}:>,mem_size)),
+  .addraWidth    (clog2((mem_size/(16 * get_mem_width_in_samples(<=:${pCons}:>,mem_size)))-1)),
+  .addrWidth     (clog2((mem_size/32)-1)),
+  .use_div2_clk  (use_div2_clk_<=:$tileMatch:>),
+  .mem_size      (mem_size)
+) ds_slice_<=:$enIf:> (
+
+  .clka            (s<=:$tileMatch:>_axis_clock        ),
+  .clka_div2       (s<=:$tileMatch:>_div2_axis_clock   ),
+  .clkb            (s_axi_aclk           ),
+  .enable          (s<=:${enIf}:>_ds_enable_ram    ),
+<:   if {$release_rf_analyzer == 1} { :>
+
+  .hw_trigger      (hw_trigger_<=:$tileMatch:>         ),
+  .hw_trigger_en   (hw_trigger_en_<=:$tileMatch:>      ),
+<:   } :>
+  
+  .addrb           (s<=:$enIf:>_ds_addrb         ),
+  .web             (s<=:$enIf:>_ds_web           ),
+  .enb             (s<=:$enIf:>_ds_enb           ),
+  .dinb            (s<=:$enIf:>_ds_dinb          ),
+  .doutb           (s<=:$enIf:>_ds_doutb         ),
+  
+  .endaddra        (s<=:$enIf:>_mem_stop         ),
+  .start_data      (start_receive<=:$enIf:>_sync & tile_enable<=:$tileMatch:>_sync),
+  .working         (s<=:$enIf:>_ds_working_i     ),
+<: if {$ll_mode == 1 && $dither == 1} { :>
+
+  .axis_data       (s<=:$enIf:>_tdata_i          ),
+<: } else { :>
+
+  .axis_data       (s<=:$enIf:>_tdata            ),
+<: } :>
+  .axis_valid      (s<=:$enIf:>_tvalid           )
+);
+<: if {$ll_mode == 1 && $dither == 1} { :>
+
+  // Remove chopping from signal
+  integer i<=:$enIf:>;
+  integer j<=:$enIf:>;
+  always @(posedge s<=:$tileMatch:>_axis_clock) begin
+    for (i<=:$enIf:> = 0; i<=:$enIf:> < <=:[expr {$dWidth+1}]:>; i<=:$enIf:> = i<=:$enIf:> + 16) begin
+      for (j<=:$enIf:> = 0; j<=:$enIf:> < 16; j<=:$enIf:> = j<=:$enIf:> + 1) begin
+        if (s<=:$enIf:>_tdata[i<=:$enIf:>] == 1'b1) begin
+          s<=:$enIf:>_tdata_i[i<=:$enIf:>+j<=:$enIf:>] <= ~s<=:$enIf:>_tdata[i<=:$enIf:>+j<=:$enIf:>];
+        end
+        else begin
+          s<=:$enIf:>_tdata_i[i<=:$enIf:>+j<=:$enIf:>] <= s<=:$enIf:>_tdata[i<=:$enIf:>+j<=:$enIf:>];
+        end
+      end
+    end
+  end
+<: } :>
+
+  always @(posedge s_axi_aclk) begin
+    if (~s<=:${enIf}:>_ds_enable_ram) begin
+      start_receive<=:$enIf:>_i <= 1'b0;
+    end
+    else begin
+      if (start_data) begin
+        start_receive<=:$enIf:>_i <= 1'b1;
+      end
+    end
+  end
+  
+  always @(posedge s_axi_aclk) begin
+    if (~s_axi_aresetn) begin
+      s<=:${enIf}:>_working <= idle;
+    end
+    else begin
+  	  case (s<=:${enIf}:>_working)
+        idle: begin
+          if (start_receive<=:${enIf}:>_i) begin
+            s<=:${enIf}:>_working <= wait_for_start;
+          end
+        end
+        wait_for_start: begin
+          if (s<=:${enIf}:>_ds_working_i) begin
+            s<=:${enIf}:>_working <= wait_for_complete;
+          end
+        end
+        wait_for_complete: begin
+          if (~s<=:${enIf}:>_ds_working_i) begin
+            s<=:${enIf}:>_working <= wait_for_disable;
+          end
+        end
+        wait_for_disable: begin
+          if (~s<=:${enIf}:>_ds_enable_ram) begin
+            s<=:${enIf}:>_working <= idle;
+          end
+        end
+      endcase
+    end
+  end
+  assign s<=:${enIf}:>_ds_working = (s<=:${enIf}:>_working == wait_for_start || s<=:${enIf}:>_working == wait_for_complete) ? 1'b1 : 1'b0;
+
+  generate
+  if (use_div2_clk_<=:$tileMatch:> == 1) begin : gen_start_receive_sync<=:$enIf:>_div2
+    // Synchronize data receive start onto the AXI streaming clock domain
+    xpm_cdc_single #(.SRC_INPUT_REG(0), .DEST_SYNC_FF(5)) data_gen_enable_i (.src_clk(1'd0),.dest_clk (s<=:$tileMatch:>_div2_axis_clock), .src_in (start_receive<=:$enIf:>_i), .dest_out (start_receive<=:$enIf:>_sync) );
+  end
+  endgenerate
+
+  generate
+  if (use_div2_clk_<=:$tileMatch:> == 0) begin : gen_sync_receive_sync<=:$enIf:>_div1
+    // Synchronize data receive start onto the AXI streaming clock domain
+    xpm_cdc_single #(.SRC_INPUT_REG(0), .DEST_SYNC_FF(5)) data_gen_enable_i (.src_clk(1'd0),.dest_clk (s<=:$tileMatch:>_axis_clock), .src_in (start_receive<=:$enIf:>_i), .dest_out (start_receive<=:$enIf:>_sync) );
+  end
+  endgenerate
+  
+<: set tileNum $tileMatch :>
+<: if {$tileNum != $previous_tileNum} { :>
+<:   set previous_tileNum $tileNum :>
+
+  generate
+  if (use_div2_clk_<=:$tileMatch:> == 1) begin : gen_tile_en_sync<=:$tileMatch:>_div2
+    // Synchronize tile enable onto the AXI streaming clock domain
+    xpm_cdc_single #(.SRC_INPUT_REG(0), .DEST_SYNC_FF(5)) data_gen_enable_i (.src_clk(1'd0),.dest_clk (s<=:$tileMatch:>_div2_axis_clock), .src_in (tile_enable[<=:$tileMatch:>]), .dest_out (tile_enable<=:$tileMatch:>_sync) );
+  end
+  endgenerate
+
+  generate
+  if (use_div2_clk_<=:$tileMatch:> == 0) begin : gen_tile_en_sync<=:$tileMatch:>_div1
+    // Synchronize data start onto the AXI streaming clock domain
+    xpm_cdc_single #(.SRC_INPUT_REG(0), .DEST_SYNC_FF(5)) data_gen_enable_i (.src_clk(1'd0),.dest_clk (s<=:$tileMatch:>_axis_clock), .src_in (tile_enable[<=:$tileMatch:>]), .dest_out (tile_enable<=:$tileMatch:>_sync) );
+  end
+  endgenerate
+<: } :>
+
+<: incr count:>
+<: } :>
+
+//-----------------------------------------------------------------------------
+// Control register map.
+//-----------------------------------------------------------------------------
+<=: CompName :>_rfadc_exdes_ctrl_rfa # (
+  .C_S_AXI_ADDR_WIDTH(C_S_AXI_ADDR_WIDTH),
+  .C_MEMORY_ADDR_WIDTH(C_MEMORY_ADDR_WIDTH),
+  .C_NUM_MEMORY_BLOCK(C_NUM_MEMORY_BLOCK),
+  .C_MEM_SIZE(mem_size))
+  rfadc_exdes_ctrl_i (
+<:  for {set t 0} {$t < [::dotd::dget cfg.NUM_ADC_TILES]} {incr t} { :>
+<:     for {set s 0} {$s < [::dotd::dget cfg.NUM_ADC_SLICE_PER_TILE]} {incr s} { :>
+<:    if { [ regexp "$t$s" $enabledDataPortList ] } { :>
+<:       set dWidth [dict get $adc_slice_configs adc "$t$s" settings AxisWidth] :>
+<:       set pCons [expr ($dWidth + 1)>>4] :>
+  .adc<=:${t}${s}:>_ds_addrb               (s<=:${t}${s}:>_ds_addrb      ), //
+  .adc<=:${t}${s}:>_ds_web                 (s<=:${t}${s}:>_ds_web        ), //
+  .adc<=:${t}${s}:>_ds_enb                 (s<=:${t}${s}:>_ds_enb        ), //
+  .adc<=:${t}${s}:>_ds_dinb                (s<=:${t}${s}:>_ds_dinb       ), //
+  .adc<=:${t}${s}:>_ds_doutb               (s<=:${t}${s}:>_ds_doutb      ), //
+  .adc<=:${t}${s}:>_ds_num_samples         (s<=:${t}${s}:>_ds_num_samples), //
+  .adc<=:${t}${s}:>_ds_enable              (s<=:${t}${s}:>_ds_enable_ram ), //
+  .adc<=:${t}${s}:>_ds_working             (s<=:${t}${s}:>_ds_working    ), //
+<:        } :>
+<:    } :>
+<: } :>
+
+  .tile_enable                  (tile_enable     ),
+  .start_data                   (start_data      ),
+  .timeout_enable               (timeout_enable  ),
+  .timeout_value                (timeout_value   ),
+
+  .timeout_enable_in            (timeout_enable  ),
+  .timeout_value_in             (timeout_value   ),
+
+  .s_axi_aclk                   (s_axi_aclk      ),
+  .s_axi_aresetn                (s_axi_aresetn   ),
+
+  .s_axi_awaddr                 (s_axi_awaddr    ),
+  .s_axi_awprot                 (3'b111          ),
+  .s_axi_awvalid                (s_axi_awvalid   ),
+  .s_axi_awready                (s_axi_awready   ),
+  .s_axi_wdata                  (s_axi_wdata     ),
+  .s_axi_wstrb                  (s_axi_wstrb     ),
+  .s_axi_wvalid                 (s_axi_wvalid    ),
+  .s_axi_wready                 (s_axi_wready    ),
+  .s_axi_bresp                  (s_axi_bresp     ),
+  .s_axi_bvalid                 (s_axi_bvalid    ),
+  .s_axi_bready                 (s_axi_bready    ),
+  .s_axi_araddr                 (s_axi_araddr    ),
+  .s_axi_arprot                 (3'b111          ),
+  .s_axi_arvalid                (s_axi_arvalid   ),
+  .s_axi_arready                (s_axi_arready   ),
+  .s_axi_rdata                  (s_axi_rdata     ),
+  .s_axi_rresp                  (s_axi_rresp     ),
+  .s_axi_rvalid                 (s_axi_rvalid    ),
+  .s_axi_rready                 (s_axi_rready    )
+
+);
+<: if {$release_rf_analyzer == 1} { :>
+<:   for {set t 0} {$t < [::dotd::dget cfg.NUM_ADC_TILES]} {incr t} { :>
+<:     for {set s 0} {$s < [::dotd::dget cfg.NUM_ADC_SLICE_PER_TILE]} {incr s} { :>
+<:       if { [ regexp "$t$s" $enabledDataPortList ] } { :>
+   assign m<=:${t}${s}:>_tdata   = s<=:${t}${s}:>_tdata;
+   assign m<=:${t}${s}:>_tvalid  = s<=:${t}${s}:>_tvalid;
+<:       } :>
+<:     } :>
+<:   } :>
+<: } :>
+
+endmodule
