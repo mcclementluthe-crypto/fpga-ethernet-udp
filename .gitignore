@@ -4,33 +4,35 @@
 # ==============================
 # Vivado 生成的输出和临时目录
 # ==============================
-project/project.cache/
-project/project.hw/
-project/project.ip_user_files/
-project/project.runs/
-project/project.sim/
-project/project.gen/
-project/.Xil/
-project/*.jou
-project/*.log
-project/*.str
-project/*.tmp
-project/*.pb
-project/*.wdf
-project/*.wpc
-project/*.xml
-project/*.zip
-project/*.html
-project/*.xml
-project/*.jou
-project/*.log
-project/min_area_pfile.tmp
+FPGA_Code/project/project.cache/
+FPGA_Code/project/project.hw/
+FPGA_Code/project/project.ip_user_files/
+FPGA_Code/project/project.runs/
+FPGA_Code/project/project.sim/
+FPGA_Code/project/project.gen/
+FPGA_Code/project/.Xil/
+FPGA_Code/project/*.jou
+FPGA_Code/project/*.log
+FPGA_Code/project/*.str
+FPGA_Code/project/*.tmp
+FPGA_Code/project/*.pb
+FPGA_Code/project/*.wdf
+FPGA_Code/project/*.wpc
+FPGA_Code/project/*.xml
+FPGA_Code/project/*.zip
+FPGA_Code/project/*.html
+FPGA_Code/project/min_area_pfile.tmp
 
 # ==============================
-# IP 核生成的输出
+# IP 核生成的输出 (只保留 .xci 配置文件)
 # ==============================
-project/project.srcs/sources_1/ip/*/
-!project/project.srcs/sources_1/ip/*/*.xci
+FPGA_Code/project/project.srcs/sources_1/ip/*/
+!FPGA_Code/project/project.srcs/sources_1/ip/*/*.xci
+
+# ==============================
+# user_ip 目录下的 Aurora IP (整个是生成的)
+# ==============================
+FPGA_Code/project/user_ip/
 
 # ==============================
 # 操作系统文件
@@ -53,14 +55,22 @@ Desktop.ini
 *.sln.docstates
 
 # ==============================
-# 编译结果和比特流 (可选：如果不想要预编译比特流可注释掉)
+# Python 缓存
 # ==============================
-# project/project.runs/impl_1/*.bit
-# project/project.runs/impl_1/*.ltx
-# project/project.runs/impl_1/*.bin
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
 
 # ==============================
-# 仿真文件
+# 编译结果和比特流 (可选：如果不想要预编译比特流可注释掉下面两行)
+# ==============================
+# FPGA_Code/project/project.runs/impl_1/*.bit
+# FPGA_Code/project/project.runs/impl_1/*.ltx
+# FPGA_Code/project/project.runs/impl_1/*.bin
+
+# ==============================
+# 仿真文件和 ILA 波形
 # ==============================
 *.wdb
 *.wcfg
@@ -69,6 +79,4 @@ Desktop.ini
 *.csv
 *.ltx
 *.ila
-*.wcfg
-*.wdb
 waveform.*
